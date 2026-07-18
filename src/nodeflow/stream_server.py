@@ -127,6 +127,10 @@ class StreamServer:
         self._frame_processor = FrameProcessor(max_buffer_frames=12)
         self._audio_jitter = AudioJitterBuffer()
         self._metrics = TransmissionMetrics(report_interval=5.0)
+        
+        # Quality control
+        self._current_quality = "MED"  # Default quality
+        self._target_fps = 30  # Default target FPS
         self._audio_chunk_index = 0
 
         # Active client tracking for graceful multi-client handling
@@ -318,6 +322,19 @@ class StreamServer:
         elif msg_type == MSG_QUALITY_SET:
             quality = payload.tobytes().decode("utf-8", errors="replace")
             self._log(f"mobile requested quality change: {quality}")
+            # Store quality for frame processing
+            self._current_quality = quality.upper()
+            self._log(f"Quality set to: {self._current_quality}")
+            # Adjust frame processing based on quality
+            if self._current_quality == "LOW":
+                self._target_fps = 15  # Lower FPS for low quality
+                self._log("Quality LOW: Target FPS set to 15")
+            elif self._current_quality == "MED":
+                self._target_fps = 30  # Balanced FPS
+                self._log("Quality MED: Target FPS set to 30")
+            elif self._current_quality == "HIGH":
+                self._target_fps = 30  # High quality, maintain FPS
+                self._log("Quality HIGH: Target FPS set to 30")
         elif msg_type == MSG_AUDIO_MUTE:
             is_muted = flags != 0
             self._log(f"mobile audio muted: {is_muted}")

@@ -30,6 +30,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.lifecycle.Observer;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
@@ -41,8 +42,6 @@ import com.google.mlkit.vision.common.InputImage;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends AppCompatActivity {
@@ -63,7 +62,6 @@ public class MainActivity extends AppCompatActivity {
     private View advancedSettingsCard;
     private Spinner qualitySpinner;
 
-    private final ExecutorService cameraExecutor = Executors.newSingleThreadExecutor();
     private StreamingViewModel viewModel;
     private final AppController controller = new AppController();
     private final AtomicBoolean streaming = new AtomicBoolean(false);
@@ -73,6 +71,12 @@ public class MainActivity extends AppCompatActivity {
 
     private volatile long lastVideoSentMs;
     private static final int VIDEO_MIN_INTERVAL_MS = 33; // ~30fps
+    
+    // Quality mapping for JPEG compression
+    private int currentJpegQuality = 70; // Default MED quality
+    private static final int QUALITY_LOW = 50;
+    private static final int QUALITY_MED = 70;
+    private static final int QUALITY_HIGH = 90;
 
     private ActivityResultLauncher<String[]> permissionLauncher;
     private boolean isScanning = false;
@@ -185,7 +189,20 @@ public class MainActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (isPaired.get()) {
                     String q = position == 0 ? "LOW" : (position == 1 ? "MED" : "HIGH");
+                    // Map quality to JPEG compression values
+                    switch (position) {
+                        case 0: // LOW
+                            currentJpegQuality = QUALITY_LOW;
+                            break;
+                        case 1: // MED
+                            currentJpegQuality = QUALITY_MED;
+                            break;
+                        case 2: // HIGH
+                            currentJpegQuality = QUALITY_HIGH;
+                            break;
+                    }
                     viewModel.setQuality(q);
+                    Log.i(TAG, "Quality changed to: " + q + " (JPEG quality: " + currentJpegQuality + ")");
                 }
             }
             @Override
@@ -258,30 +275,31 @@ public class MainActivity extends AppCompatActivity {
         statusText.setText("Connecting to " + pendingIp + ":" + pendingPort + "...");
         refreshUiForState();
 
-        new Thread(() -> {
-            try {
-                Log.i(TAG, "Connecting to " + pendingIp + ":" + pendingPort);
-                controller.connectAndPair(pendingIp, pendingPort, pairCode);
-                isPaired.set(true);
-                Log.i(TAG, "Handshake OK from " + pendingIp + ":" + pendingPort);
-                runOnUiThread(() -> {
+        // Use ViewModel coroutine for connection - replaced raw Thread
+        viewModel.connect(pendingIp, pendingPort, pairCode);
+        
+        // Observe the connection result via ViewModel state LiveData
+        viewModel.uiStateLiveData.observe(this, new Observer<UIState>() {
+            @Override
+            public void onChanged(UIState uiState) {
+                if (uiState.connectionState == ConnectionState.PAIRED) {
+                    isPaired.set(true);
                     statusText.setText("Handshake OK: ready for audio");
                     refreshUiForState();
-                });
-                // Start audio capture and receiver using ViewModel
-                viewModel.startAudioCapture();
-                viewModel.startReceiver();
-            } catch (Exception e) {
-                Log.e(TAG, "Connect failed", e);
-                streaming.set(false);
-                isPaired.set(false);
-                runOnUiThread(() -> {
-                    statusText.setText("Error: " + e.getMessage());
+                    // Start audio capture and receiver using ViewModel coroutines
+                    viewModel.startAudioCapture();
+                    viewModel.startReceiver();
+                } else if (uiState.connectionState == ConnectionState.ERROR) {
+                    streaming.set(false);
+                    isPaired.set(false);
+                    statusText.setText("Error: " + uiState.statusMessage);
                     refreshUiForState();
-                });
-                controller.reset();
+                    controller.reset();
+                } else if (uiState.connectionState == ConnectionState.CONNECTING) {
+                    statusText.setText(uiState.statusMessage);
+                }
             }
-        }).start();
+        });
     }
 
     private void stopStreaming() {
@@ -318,7 +336,8 @@ public class MainActivity extends AppCompatActivity {
 
         BarcodeScanner scanner = BarcodeScanning.getClient();
 
-        analysis.setAnalyzer(cameraExecutor, image -> {
+        // Use main thread executor for camera analysis - replaced custom cameraExecutor
+        analysis.setAnalyzer(ContextCompat.getMainExecutor(this), image -> {
             try {
                 if (isScanning) {
                     processImageForQr(image, scanner);
@@ -327,7 +346,7 @@ public class MainActivity extends AppCompatActivity {
                 if ((controller.getState() == AppController.State.PAIRED || controller.getState() == AppController.State.STREAMING) && videoEnabled.get()) {
                     long now = System.currentTimeMillis();
                     if (now - lastVideoSentMs >= VIDEO_MIN_INTERVAL_MS) {
-                        byte[] jpeg = CameraFrames.toJpeg(image, 70);
+                        byte[] jpeg = CameraFrames.toJpeg(image, currentJpegQuality);
                         if (jpeg.length > 0) {
                             lastVideoSentMs = now;
                             controller.sendVideoFrame(jpeg);
@@ -475,7 +494,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         stopStreaming();
-        cameraExecutor.shutdown();
         controller.close();
         super.onDestroy();
     }

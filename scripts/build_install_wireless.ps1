@@ -22,12 +22,24 @@
 
 .PARAMETER Adb
   Path to adb.exe (default: adb from PATH, else .\platform-tools\adb.exe under user profile)
+
+.PARAMETER SkipBuild
+  Skip the build step and just install the existing APK
+
+.PARAMETER AppPackage
+  Package name (default: com.nodeflow.client)
+
+.PARAMETER MainActivity
+  Main activity name (default: .MainActivity)
 #>
 param(
     [string]$PhoneIp = "",
     [string]$SdkRoot = "",
     [string]$JavaHome = "",
-    [string]$Adb = ""
+    [string]$Adb = "",
+    [switch]$SkipBuild = $false,
+    [string]$AppPackage = "com.nodeflow.client",
+    [string]$MainActivity = ".MainActivity"
 )
 
 $ErrorActionPreference = "Stop"
@@ -122,9 +134,13 @@ if ($PhoneIp) {
 
 Push-Location $AndroidDir
 try {
-    Write-Host "`nBuilding debug APK..."
-    & .\gradlew.bat --no-daemon assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDebug failed ($LASTEXITCODE)" }
+    if (-not $SkipBuild) {
+        Write-Host "`nBuilding debug APK..."
+        & .\gradlew.bat --no-daemon assembleDebug
+        if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDebug failed ($LASTEXITCODE)" }
+    } else {
+        Write-Host "`nSkipping build step (using existing APK)..."
+    }
 } finally {
     Pop-Location
 }
@@ -137,7 +153,7 @@ Write-Host "`nInstalling $apk ..."
 if ($LASTEXITCODE -ne 0) { throw "adb install failed ($LASTEXITCODE)" }
 
 Write-Host "`nLaunching NodeFlow Client..."
-& $adbExe shell am start -n com.nodeflow.client/.MainActivity
+& $adbExe shell am start -n "$AppPackage/$MainActivity"
 if ($LASTEXITCODE -ne 0) { 
     Write-Host "Warning: Failed to auto-launch app. Launch it manually on the phone." -ForegroundColor Yellow
 } else {
@@ -146,3 +162,19 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "`n=== Build Complete ===" -ForegroundColor Green
 Write-Host "NodeFlow Client is ready on your phone."
+
+# First-time setup instructions
+if ($PhoneIp) {
+    Write-Host "`n=== First-Time Wireless ADB Setup ===" -ForegroundColor Cyan
+    Write-Host "If this is your first time using wireless ADB:"
+    Write-Host "1. Enable Developer Options on your phone"
+    Write-Host "2. Enable USB Debugging in Developer Options"
+    Write-Host "3. Connect phone via USB cable"
+    Write-Host "4. Run: adb tcpip 5555"
+    Write-Host "5. Run: adb connect $PhoneIp`:5555"
+    Write-Host "6. Disconnect USB cable - you can now use wireless!"
+    Write-Host "`nTo find your phone's IP address:"
+    Write-Host "- Settings > About Phone > Status (varies by device)"
+    Write-Host "- Or run: adb shell ip addr show wlan0"
+    Write-Host "`nFor subsequent builds, just run this script with -PhoneIp $PhoneIp" -ForegroundColor Yellow
+}

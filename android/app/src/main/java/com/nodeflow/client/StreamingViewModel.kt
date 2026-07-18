@@ -6,6 +6,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,19 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow(UIState())
     // Expose as read-only StateFlow to UI
     val uiState: StateFlow<UIState> = _uiState.asStateFlow()
+    
+    // LiveData wrapper for Java interop (MainActivity can observe this)
+    @JvmField
+    val uiStateLiveData = MutableLiveData<UIState>()
+    
+    // Update LiveData when StateFlow changes
+    init {
+        viewModelScope.launch {
+            uiState.collect { state ->
+                uiStateLiveData.postValue(state)
+            }
+        }
+    }
 
     // Controller instance (shared with MainActivity for now, can be moved to repository)
     private val controller = AppController()
@@ -48,28 +63,22 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
     fun connect(host: String, port: Int, code: String) {
         viewModelScope.launch {
             try {
-                _uiState.value = _uiState.value.copy(
-                    connectionState = ConnectionState.CONNECTING,
-                    statusMessage = "Connecting to $host:$port..."
-                )
+                _uiState.value.connectionState = ConnectionState.CONNECTING
+                _uiState.value.statusMessage = "Connecting to $host:$port..."
 
                 // Call the Java controller (no changes needed to existing code)
                 controller.connectAndPair(host, port, code)
 
-                _uiState.value = _uiState.value.copy(
-                    connectionState = ConnectionState.PAIRED,
-                    statusMessage = "Paired successfully!",
-                    isPaired = true
-                )
+                _uiState.value.connectionState = ConnectionState.PAIRED
+                _uiState.value.statusMessage = "Paired successfully!"
+                _uiState.value.isPaired = true
 
                 Log.d(tag, "Paired with server")
             } catch (e: Exception) {
                 Log.e(tag, "Connection failed: ${e.message}", e)
-                _uiState.value = _uiState.value.copy(
-                    connectionState = ConnectionState.ERROR,
-                    statusMessage = "Error: ${e.message}",
-                    isPaired = false
-                )
+                _uiState.value.connectionState = ConnectionState.ERROR
+                _uiState.value.statusMessage = "Error: ${e.message}"
+                _uiState.value.isPaired = false
             }
         }
     }
@@ -78,12 +87,10 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 controller.disconnect()
-                _uiState.value = _uiState.value.copy(
-                    connectionState = ConnectionState.IDLE,
-                    statusMessage = "Disconnected",
-                    isPaired = false,
-                    isStreaming = false
-                )
+                _uiState.value.connectionState = ConnectionState.IDLE
+                _uiState.value.statusMessage = "Disconnected"
+                _uiState.value.isPaired = false
+                _uiState.value.isStreaming = false
                 Log.d(tag, "Disconnected")
             } catch (e: Exception) {
                 Log.e(tag, "Disconnect failed: ${e.message}")
@@ -94,10 +101,8 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
     fun startStreaming() {
         viewModelScope.launch {
             try {
-                _uiState.value = _uiState.value.copy(
-                    isStreaming = true,
-                    statusMessage = "Streaming..."
-                )
+                _uiState.value.isStreaming = true
+                _uiState.value.statusMessage = "Streaming..."
                 Log.d(tag, "Streaming started")
             } catch (e: Exception) {
                 Log.e(tag, "Stream start failed: ${e.message}")
@@ -109,10 +114,8 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 controller.stopStreamingMode()
-                _uiState.value = _uiState.value.copy(
-                    isStreaming = false,
-                    statusMessage = "Streaming stopped"
-                )
+                _uiState.value.isStreaming = false
+                _uiState.value.statusMessage = "Streaming stopped"
                 Log.d(tag, "Streaming stopped")
             } catch (e: Exception) {
                 Log.e(tag, "Stream stop failed: ${e.message}")
@@ -124,7 +127,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 controller.sendAudioToggle(enabled)
-                _uiState.value = _uiState.value.copy(audioEnabled = enabled)
+                _uiState.value.audioEnabled = enabled
                 Log.d(tag, "Audio toggled: $enabled")
             } catch (e: Exception) {
                 Log.e(tag, "Audio toggle failed: ${e.message}")
@@ -136,7 +139,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 controller.sendVideoToggle(enabled)
-                _uiState.value = _uiState.value.copy(videoEnabled = enabled)
+                _uiState.value.videoEnabled = enabled
                 Log.d(tag, "Video toggled: $enabled")
             } catch (e: Exception) {
                 Log.e(tag, "Video toggle failed: ${e.message}")
@@ -148,7 +151,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 controller.setQuality(quality)
-                _uiState.value = _uiState.value.copy(currentQuality = quality)
+                _uiState.value.currentQuality = quality
                 Log.d(tag, "Quality set to: $quality")
             } catch (e: Exception) {
                 Log.e(tag, "Quality change failed: ${e.message}")
@@ -157,7 +160,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateStatusMessage(message: String) {
-        _uiState.value = _uiState.value.copy(statusMessage = message)
+        _uiState.value.statusMessage = message
     }
 
     fun startAudioCapture() {
@@ -165,7 +168,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
             val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) {
                 Log.e(tag, "AudioRecord buffer size unavailable: $minBuf")
-                _uiState.value = _uiState.value.copy(statusMessage = "Microphone unavailable")
+                _uiState.value.statusMessage = "Microphone unavailable"
                 return@launch
             }
 
@@ -197,7 +200,7 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
                         val amp = Math.sqrt(sum / (pcmBytes / 2)).toInt()
                         val progress = minOf(100, amp / 300)
 
-                        _uiState.value = _uiState.value.copy(loudnessLevel = progress)
+                        _uiState.value.loudnessLevel = progress
 
                         if (_uiState.value.audioEnabled) {
                             controller.onMessage(
@@ -206,13 +209,13 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
                                     Protocol.encodeBinaryPayload(buffer, 0, pcmBytes)
                                 )
                             )
-                            _uiState.value = _uiState.value.copy(isStreaming = controller.state == AppController.State.STREAMING)
+                            _uiState.value.isStreaming = controller.state == AppController.State.STREAMING
                         }
                     }
                 }
             } catch (e: Exception) {
                 Log.e(tag, "Audio capture error", e)
-                _uiState.value = _uiState.value.copy(statusMessage = "Audio capture failed: ${e.message}")
+                _uiState.value.statusMessage = "Audio capture failed: ${e.message}"
             } finally {
                 try {
                     recorder.stop()
@@ -232,13 +235,13 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
                 while (controller.isConnected()) {
                     val msg = controller.receiveMessage()
                     if (msg.type == Protocol.MSG_SERVER_SHUTDOWN) {
-                        _uiState.value = _uiState.value.copy(statusMessage = "Server stopped")
+                        _uiState.value.statusMessage = "Server stopped"
                         disconnect()
                     }
                 }
             } catch (e: Exception) {
                 Log.e(tag, "Receiver error", e)
-                _uiState.value = _uiState.value.copy(statusMessage = "Connection lost: ${e.message}")
+                _uiState.value.statusMessage = "Connection lost: ${e.message}"
                 disconnect()
             }
         }
@@ -259,16 +262,16 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
  * UI State: Single source of truth for the entire UI.
  * No more juggling multiple state variables in MainActivity!
  */
-data class UIState(
-    val connectionState: ConnectionState = ConnectionState.IDLE,
-    val statusMessage: String = "Ready to connect",
-    val isPaired: Boolean = false,
-    val isStreaming: Boolean = false,
-    val audioEnabled: Boolean = true,
-    val videoEnabled: Boolean = true,
-    val currentQuality: String = "High",
-    val fpsMetrics: String = "",
-    val loudnessLevel: Int = 0
+class UIState(
+    @JvmField var connectionState: ConnectionState = ConnectionState.IDLE,
+    @JvmField var statusMessage: String = "Ready to connect",
+    @JvmField var isPaired: Boolean = false,
+    @JvmField var isStreaming: Boolean = false,
+    @JvmField var audioEnabled: Boolean = true,
+    @JvmField var videoEnabled: Boolean = true,
+    @JvmField var currentQuality: String = "High",
+    @JvmField var fpsMetrics: String = "",
+    @JvmField var loudnessLevel: Int = 0
 )
 
 enum class ConnectionState {

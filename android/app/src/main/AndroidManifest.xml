@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.nodeflow.client">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Android 15 (API 35) compliance: Explicit network permission -->
     <uses-permission android:name="android.permission.INTERNET" />

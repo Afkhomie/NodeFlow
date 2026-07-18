@@ -1,5 +1,7 @@
 # NodeFlow
 
+**AI Coding Agent:** Devin CLI
+
 Desktop **system application** for Windows: **PyQt6** UI, **Python** services, optional **C++** DLL under `native/`.
 
 There is **no browser-based control plane** in this rework; behaviour and structure are documented under **`docs/`** only.

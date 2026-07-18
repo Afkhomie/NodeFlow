@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
         conn_title.setObjectName("SubTitle")
         conn_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._code_label = QLabel(self._backend.pairing_code)
+        self._code_label = QLabel(self._pairing_code)
         self._code_label.setObjectName("CodeValue")
         self._code_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
@@ -311,7 +311,7 @@ class MainWindow(QMainWindow):
         
     def _generate_qr_code(self) -> None:
         ip = get_lan_ipv4()
-        code = self._backend.pairing_code
+        code = self._pairing_code
         uri = f"nodeflow://connect?host={ip}&port={PHASE1_TCP_PORT}&code={code}"
         
         qr = qrcode.QRCode(

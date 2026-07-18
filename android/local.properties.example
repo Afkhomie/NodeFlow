@@ -1,0 +1,3 @@
+## Copy to local.properties (Git-ignored) if scripts do not auto-generate it.
+## Use forward slashes or escaped backslashes for sdk.dir on Windows.
+sdk.dir=C\:/Users/YOU/AppData/Local/Android/Sdk

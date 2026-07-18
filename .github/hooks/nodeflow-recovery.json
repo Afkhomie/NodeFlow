@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "type": "command",
+        "windows": "powershell -ExecutionPolicy Bypass -File .github/hooks/scripts/nodeflow-recovery.ps1",
+        "timeout": 10
+      }
+    ]
+  }
+}

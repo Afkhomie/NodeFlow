@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nodeflow_bg">#070707</color>
+    <color name="nodeflow_bg_alt">#111111</color>
+    <color name="nodeflow_surface">#141414</color>
+    <color name="nodeflow_surface_high">#1B1B1B</color>
+    <color name="nodeflow_surface_soft">#202020</color>
+    <color name="nodeflow_border">#3A3A3A</color>
+    <color name="nodeflow_border_soft">#262626</color>
+    <color name="nodeflow_text_primary">#F4F4F4</color>
+    <color name="nodeflow_text_secondary">#B8B8B8</color>
+    <color name="nodeflow_text_muted">#707070</color>
+    <color name="nodeflow_accent">#F2C230</color>
+    <color name="nodeflow_accent_soft">#D8AF22</color>
+    <color name="nodeflow_success">#7ED957</color>
+    <color name="nodeflow_warning">#E8B73E</color>
+    <color name="nodeflow_danger">#E04C4C</color>
+    <color name="nodeflow_track">#242424</color>
+    <color name="nodeflow_track_dark">#1A1A1A</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="on_surface">#EAE2CF
+    </color>
+    <color name="on_surface_variant">#D0C6AB</color>
+    <color name="surface_container">#121212</color>
+    <color name="surface_elevated">#1E1E1E</color>
+    <color name="text_dim">#8E8E93</color>
+    <color name="status_active">#FFD600</color>
+    <color name="surface_background">#000000</color>
+</resources>

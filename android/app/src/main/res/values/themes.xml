@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NodeFlowClient" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/nodeflow_accent</item>
+        <item name="colorPrimaryVariant">@color/nodeflow_accent_soft</item>
+        <item name="colorSecondary">@color/nodeflow_accent</item>
+        <item name="colorOnPrimary">@color/nodeflow_bg</item>
+        <item name="android:colorBackground">@color/nodeflow_bg</item>
+        <item name="android:statusBarColor">@color/nodeflow_bg</item>
+        <item name="android:navigationBarColor">@color/nodeflow_bg</item>
+        <item name="android:windowBackground">@color/nodeflow_bg</item>
+        <item name="materialCardViewStyle">@style/Widget.NodeFlow.Card</item>
+    </style>
+
+    <style name="Widget.NodeFlow.Card" parent="Widget.MaterialComponents.CardView">
+        <item name="cardBackgroundColor">@color/nodeflow_surface</item>
+        <item name="cardCornerRadius">20dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/nodeflow_border</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+</resources>

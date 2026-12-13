@@ -1,10 +1,10 @@
 # NodeFlow
 
-**AI Coding Agent:** Devin CLI
+Windows desktop **system application** — **PyQt6** UI, **Python** services, optional **C++** DLL under `native/` — with an **Android companion client**.
 
-Desktop **system application** for Windows: **PyQt6** UI, **Python** services, optional **C++** DLL under `native/`.
+> Pre-alpha, built with AI coding agents (Devin CLI). Behaviour and structure are documented under **`docs/`** — that is the source of truth. There is no browser-based control plane.
 
-There is **no browser-based control plane** in this rework; behaviour and structure are documented under **`docs/`** only.
+## Run (Windows)
 
 ```powershell
 python -m venv .venv
@@ -14,7 +14,6 @@ pip install -e .
 python -m nodeflow
 ```
 
-See **[docs/README.md](docs/README.md)** for the documentation index.
+**Android client:** see [docs/android-build.md](docs/android-build.md) — Gradle wrapper is under [`android`](android); use **`scripts\build_install_android.ps1`** (build + `adb install`) and **`scripts\run_pc_client.ps1`** for the PC app.
 
-**Android client:** **[docs/android-build.md](docs/android-build.md)** — Gradle wrapper is under [`android`](android); use **`scripts\build_install_android.ps1`** (build + `adb install`) and **`scripts\run_pc_client.ps1`** for the PC app.
-
+Full documentation index: [docs/README.md](docs/README.md)

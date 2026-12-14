@@ -522,7 +522,7 @@
           <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
           <div>
             <h3>Quality that adapts</h3>
-            <p>A LOW/MED/HIGH toggle retunes JPEG compression and frame rate live, so the stream survives whatever Wi-Fi you're on.</p>
+            <p>A LOW/MED/HIGH toggle on the phone retunes JPEG compression live (quality 50/70/90) — same ~15 fps, sharper or lighter image depending on your Wi-Fi.</p>
           </div>
           <span class="tag">adaptive</span>
         </div>
@@ -571,8 +571,13 @@
     <div class="wrap">
       <div class="sec-head">
         <h2>Install in four commands</h2>
-        <p>Python 3.11+ on Windows. That's the whole prerequisite list for the PC side.</p>
+        <p>Python 3.11+ on Windows for the PC side. Two free drivers make the phone appear as a real webcam and mic:</p>
       </div>
+      <ul style="color:var(--muted);font-size:15px;max-width:60ch;margin:0 0 22px;padding-left:20px;line-height:2">
+        <li><b style="color:var(--text)">OBS Studio</b> — provides the virtual camera backend</li>
+        <li><b style="color:var(--text)">VB-Cable</b> — provides the virtual microphone</li>
+        <li><b style="color:var(--text)">Android app</b> — built from source via <a href="https://github.com/Afkhomie/NodeFlow/blob/main/docs/android-build.md" style="color:var(--signal)">docs/android-build.md</a></li>
+      </ul>
       <div class="codeblock">
         <div><span class="c"># from the repo root</span></div>
         <div><span class="p">python</span> -m venv .venv</div>
@@ -611,6 +616,10 @@
           <p>Both devices must be on the same Wi-Fi network (not guest/client isolation). Windows Firewall may block inbound TCP port 9843, so allow it for private networks. The troubleshooting section in <a href="https://github.com/Afkhomie/NodeFlow/blob/main/docs/quickstart.md" style="color:var(--signal)">quickstart.md</a> covers the rest.</p>
         </details>
         <details>
+          <summary>Is plain TCP on my Wi-Fi safe?</summary>
+          <p>NodeFlow is unencrypted by design: it's meant for your own trusted home network, where the threat model is "my phone and my PC." Anyone else on the same Wi-Fi could theoretically sniff the stream, so don't run it on public or shared networks. TLS and pairing-code auth are possible future hardening, not current features.</p>
+        </details>
+        <details>
           <summary>Does it work over the internet or on macOS/Linux?</summary>
           <p>Not currently. NodeFlow is Windows-only on the PC side and LAN-only by design. Internet streaming would need a relay, which defeats the no-cloud premise.</p>
         </details>
@@ -621,7 +630,7 @@
 
 <section class="closing">
   <div class="wrap">
-    <h2>Your pocket cam<br/>is waiting.</h2>
+    <h2>Your pocket camera<br/>is waiting.</h2>
     <p>Free, open source, and lighter than the hardware it replaces.</p>
     <a class="btn btn-primary" href="https://github.com/Afkhomie/NodeFlow">Star it on GitHub</a>
   </div>

@@ -8,6 +8,7 @@
 <meta property="og:title" content="NodeFlow — Phone to PC Webcam & Mic" />
 <meta property="og:description" content="Stream your phone's camera and mic to your PC over LAN. No drivers to write, no accounts, no cloud." />
 <meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%232dd4bf' stroke-width='1.8'/%3E%3Cpath d='M8 12.5 L11 15.5 L16.5 9.5' fill='none' stroke='%232dd4bf' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -32,6 +33,7 @@
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { scroll-behavior: smooth; }
+  section[id] { scroll-margin-top: 84px; }
   body {
     background: var(--ink);
     color: var(--text);
@@ -278,6 +280,67 @@
     display: inline-block;
   }
 
+  /* screenshot */
+  .shot {
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+    background: #0b0d12;
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption {
+    font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+    padding: 12px 18px; border-top: 1px solid rgba(255,255,255,.09);
+    background: rgba(255,255,255,.02);
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .shot figcaption b { color: var(--signal-hot); font-weight: 500; }
+
+  /* install commands */
+  .codeblock {
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.11);
+    background: rgba(0,0,0,.35);
+    padding: 20px 22px;
+    font-family: var(--font-mono); font-size: 13px; line-height: 1.9;
+    color: #c8d3e0;
+    overflow-x: auto;
+    max-width: 640px;
+  }
+  .codeblock .c { color: #8b98a5; }
+  .codeblock .p { color: var(--signal); }
+
+  /* faq */
+  .faq { max-width: 720px; }
+  .faq details {
+    border-bottom: 1px solid rgba(255,255,255,.09);
+    padding: 4px 0;
+  }
+  .faq summary {
+    cursor: pointer;
+    font-family: var(--font-display); font-size: 17px; font-weight: 600;
+    letter-spacing: -0.01em;
+    padding: 20px 4px;
+    list-style: none;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after {
+    content: "+";
+    font-family: var(--font-mono); font-size: 18px; color: var(--signal);
+    transition: transform .2s ease;
+  }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq details p { color: var(--muted); font-size: 15px; padding: 0 4px 22px; max-width: 60ch; }
+  .faq details p code {
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--signal-hot);
+    background: rgba(125,211,252,.08);
+    border: 1px solid rgba(125,211,252,.18);
+    border-radius: 6px; padding: 1px 6px;
+  }
+
   /* closing CTA */
   .closing { text-align: center; padding: 110px 0; }
   .closing h2 {
@@ -338,7 +401,7 @@
   <div class="wrap hero-grid">
     <div>
       <h1>Your phone is already a webcam.</h1>
-      <p class="lede">NodeFlow streams your Android camera and microphone to your Windows PC over your local network, then hands them to Discord, Zoom, OBS — anything that accepts a webcam.</p>
+      <p class="lede">NodeFlow streams your Android camera and microphone to your Windows PC over your local network, then hands them to Discord, Zoom, OBS: anything that accepts a webcam.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Afkhomie/NodeFlow">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.71.5.09.68-.22.68-.48 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.17-1.11-1.48-1.11-1.48-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.36 1.12 2.93.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.79c.85 0 1.7.12 2.5.35 1.9-1.33 2.74-1.05 2.74-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.95.68 1.92 0 1.38-.01 2.5-.01 2.84 0 .27.18.58.69.48A10.05 10.05 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
@@ -416,7 +479,7 @@
 
 <div class="spec-strip">
   <div class="wrap">
-    <span><b>LAN only</b> — nothing leaves your network</span>
+    <span><b>LAN only</b>: nothing leaves your network</span>
     <span><b>~15 fps</b> adaptive quality</span>
     <span><b>open source</b></span>
     <span><b>Win10+</b> · <b>Android 8+</b></span>
@@ -428,7 +491,7 @@
     <div class="wrap">
       <div class="sec-head">
         <h2>What it actually does</h2>
-        <p>The phone is the sensor. The PC is the stage. NodeFlow is the wire between them — and then a virtual camera and mic that every app already knows how to read.</p>
+        <p>The phone is the sensor. The PC is the stage. NodeFlow is the wire between them, ending in a virtual camera and mic that every app already knows how to read.</p>
       </div>
       <div class="caps">
         <div class="cap">
@@ -451,7 +514,7 @@
           <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
           <div>
             <h3>Pair once, stream forever</h3>
-            <p>QR bootstrap or a six-character code over plain TCP. No servers, no accounts, no telemetry — your LAN, your rules.</p>
+            <p>QR bootstrap or a six-character code over plain TCP. No servers, no accounts, no telemetry. Your LAN, your rules.</p>
           </div>
           <span class="tag">LAN · TCP :9843</span>
         </div>
@@ -480,13 +543,77 @@
         </div>
         <div class="step">
           <h3>Pair the phone</h3>
-          <p>Install the Android app and scan the QR — or type the six-character code. Same Wi-Fi, that's it.</p>
+          <p>Install the Android app and scan the QR, or type the six-character code. Same Wi-Fi, that's it.</p>
           <span class="cmd">nodeflow://connect?host=…&amp;code=…</span>
         </div>
         <div class="step">
           <h3>Select it as your camera</h3>
           <p>In Discord, Zoom, OBS, or anywhere else: pick "OBS Virtual Camera" and "CABLE Output" as your devices.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>The PC side, honestly</h2>
+        <p>This is the actual control window: start the backend, read the pairing code, watch the stream status. No mockups.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/app-main.png" alt="NodeFlow Control Center — the Windows desktop app showing backend status, pairing code and stream controls" width="1216" height="788" loading="lazy" />
+        <figcaption><span>nodeflow control center</span><b>windows · pyqt6</b></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Install in four commands</h2>
+        <p>Python 3.11+ on Windows. That's the whole prerequisite list for the PC side.</p>
+      </div>
+      <div class="codeblock">
+        <div><span class="c"># from the repo root</span></div>
+        <div><span class="p">python</span> -m venv .venv</div>
+        <div>.\.venv\Scripts\Activate.ps1</div>
+        <div><span class="p">pip</span> install -r requirements.txt</div>
+        <div><span class="p">pip</span> install -e .</div>
+        <div><span class="p">python</span> -m nodeflow</div>
+      </div>
+      <p style="color:var(--muted);font-size:14.5px;margin-top:18px;max-width:60ch">
+        Then install the Android companion app and scan the QR the window shows you.
+        Full guide: <a href="https://github.com/Afkhomie/NodeFlow/blob/main/docs/quickstart.md" style="color:var(--signal)">docs/quickstart.md</a>
+      </p>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Questions</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>Does my phone or PC data leave the network?</summary>
+          <p>No. Video and audio travel phone → PC over plain LAN TCP. There are no servers, accounts, analytics, or cloud relays. If your Wi-Fi is down, NodeFlow is down.</p>
+        </details>
+        <details>
+          <summary>Does the phone need root or special permissions?</summary>
+          <p>No root. The Android app uses the standard camera and microphone permissions. On Windows, NodeFlow registers as a normal virtual camera/mic through the OBS and VB-Cable drivers.</p>
+        </details>
+        <details>
+          <summary>Which apps can actually use it?</summary>
+          <p>Anything that accepts a webcam or microphone: Discord, Zoom, Teams, OBS, browser-based calls, recording software. To apps it looks like a regular camera named "OBS Virtual Camera" and a mic named "CABLE Output".</p>
+        </details>
+        <details>
+          <summary>The phone can't connect? Now what?</summary>
+          <p>Both devices must be on the same Wi-Fi network (not guest/client isolation). Windows Firewall may block inbound TCP port 9843, so allow it for private networks. The troubleshooting section in <a href="https://github.com/Afkhomie/NodeFlow/blob/main/docs/quickstart.md" style="color:var(--signal)">quickstart.md</a> covers the rest.</p>
+        </details>
+        <details>
+          <summary>Does it work over the internet or on macOS/Linux?</summary>
+          <p>Not currently. NodeFlow is Windows-only on the PC side and LAN-only by design. Internet streaming would need a relay, which defeats the no-cloud premise.</p>
+        </details>
       </div>
     </div>
   </section>
@@ -507,5 +634,11 @@
   </div>
 </footer>
 
+<script>
+  // SMIL animations can't be paused via CSS — respect reduced-motion in JS.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.querySelectorAll("svg").forEach(s => s.pauseAnimations && s.pauseAnimations());
+  }
+</script>
 </body>
 </html>

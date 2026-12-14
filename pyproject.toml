@@ -11,6 +11,10 @@ requires-python = ">=3.11"
 dependencies = [
     "PyQt6>=6.5.0",
     "qrcode[pil]>=7.4.2",
+    "numpy>=1.26,<2.3",
+    "pyvirtualcam>=0.14",
+    "sounddevice>=0.5",
+    "psutil>=5.9",
 ]
 
 [project.scripts]

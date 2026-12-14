@@ -29,6 +29,7 @@ from nodeflow.phase1_tcp import get_lan_ipv4, Phase1TcpServer
 from nodeflow.ui_styles import NodeFlowStyles, NodeFlowTheme
 from nodeflow.particles import LightweightSnow
 from nodeflow.transmission_metrics import TransmissionMetrics
+from nodeflow.virtual_output import VirtualOutputs
 
 PHASE1_TCP_PORT = 9843
 
@@ -89,6 +90,7 @@ class MainWindow(QMainWindow):
         )
 
         self._audio_player = AudioPlayback44100(self._append_log, self)
+        self._virtual_out: VirtualOutputs | None = None
         # A/V sync: hold frames ~200ms so video presentation matches the
         # audio prebuffer depth (both streams share one ordered TCP connection).
         self._av_delay_s = 0.2
@@ -296,6 +298,8 @@ class MainWindow(QMainWindow):
         if not raw_payload or channels <= 0:
             return
         self._audio_player.push_pcm16_mono_bytes(raw_payload)
+        if self._virtual_out is not None:
+            self._virtual_out.push_pcm(raw_payload)
         # Track audio metrics
         self._metrics.record_audio_chunk(len(raw_payload), jitter_depth_ms=0)
     
@@ -408,6 +412,8 @@ class MainWindow(QMainWindow):
         self._last_preview_pixmap = QPixmap.fromImage(img).transformed(
             QTransform().rotate(90)
         )
+        if self._virtual_out is not None:
+            self._virtual_out.push_frame(data)
         self._apply_scaled_preview()
 
     def _apply_scaled_preview(self) -> None:
@@ -437,6 +443,7 @@ class MainWindow(QMainWindow):
         self._conn_panel.show()
         self._append_log(self._connection_banner())
         self._metrics.reset()  # Reset metrics on new session
+        self._virtual_out = VirtualOutputs(self._append_log)
         self._backend.start()
         self._set_server_visual_state("starting")
         self._metrics_label.hide()
@@ -464,6 +471,9 @@ class MainWindow(QMainWindow):
         self._frame_queue.clear()
         self._last_preview_pixmap = None
         self._audio_player.stop()
+        if self._virtual_out is not None:
+            self._virtual_out.close()
+            self._virtual_out = None
         self._metrics_label.hide()
         self._conn_panel.show()
         self._backend.stop()
@@ -520,5 +530,8 @@ class MainWindow(QMainWindow):
         self._ready_poll.stop()
         self._preview_timer.stop()
         self._audio_player.stop()
+        if self._virtual_out is not None:
+            self._virtual_out.close()
+            self._virtual_out = None
         self._backend.stop()
         super().closeEvent(event)

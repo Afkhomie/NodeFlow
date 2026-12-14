@@ -411,65 +411,64 @@
 
     <div class="signal-panel glass prism" role="img" aria-label="Diagram: video and audio signals flow from an Android phone to a Windows PC, then out to apps like Discord, Zoom and OBS.">
       <div class="signal-title"><span>signal path</span><span>tcp :9843</span></div>
-      <svg class="flow-svg" viewBox="0 0 520 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <!-- paths -->
-        <path class="link-line" d="M120 105 C 190 105, 200 150, 268 150"/>
-        <path class="link-line" d="M268 168 C 200 168, 190 195, 120 195"/>
-        <path class="link-line" d="M300 132 C 360 118, 380 105, 428 92"/>
-        <path class="link-line" d="M300 168 C 360 182, 380 195, 428 208"/>
+      <svg class="flow-svg" viewBox="0 0 880 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- connectors: phone -> pc (cam, mic) and pc -> apps -->
+        <path class="link-line" d="M224 118 C 310 118, 320 148, 400 148"/>
+        <path class="link-line" d="M224 196 C 310 196, 320 166, 400 166"/>
+        <path class="link-line" d="M496 140 C 575 140, 580 87, 656 87"/>
+        <path class="link-line" d="M496 154 C 575 154, 580 191, 656 191"/>
 
-        <!-- packets: halo + core, spectrum colors -->
+        <!-- packets: halo + core, spectrum colors, staggered -->
         <g>
-          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.2s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.2s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.05s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.05s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.2s" begin="2.1s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.2s" begin="2.1s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
-
-          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.2s" begin="0.5s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
-          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.2s" begin="0.5s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
-          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
-          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
-
-          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.2s" begin="0.8s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
-          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.2s" begin="0.8s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
-          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.2s" begin="1.9s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
-          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.2s" begin="1.9s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
-
-          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.2s" begin="1.4s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
-          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.2s" begin="1.4s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
-          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="2.5s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
-          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="2.5s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
+          <!-- phone -> pc: camera -->
+          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.4s" repeatCount="indefinite" path="M224 118 C 310 118, 320 148, 400 148"/></circle>
+          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.4s" repeatCount="indefinite" path="M224 118 C 310 118, 320 148, 400 148"/></circle>
+          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.4s" begin="1.7s" repeatCount="indefinite" path="M224 118 C 310 118, 320 148, 400 148"/></circle>
+          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.4s" begin="1.7s" repeatCount="indefinite" path="M224 118 C 310 118, 320 148, 400 148"/></circle>
+          <!-- phone -> pc: mic -->
+          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.4s" begin="0.6s" repeatCount="indefinite" path="M224 196 C 310 196, 320 166, 400 166"/></circle>
+          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.4s" begin="0.6s" repeatCount="indefinite" path="M224 196 C 310 196, 320 166, 400 166"/></circle>
+          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.4s" begin="2.3s" repeatCount="indefinite" path="M224 196 C 310 196, 320 166, 400 166"/></circle>
+          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.4s" begin="2.3s" repeatCount="indefinite" path="M224 196 C 310 196, 320 166, 400 166"/></circle>
+          <!-- pc -> discord -->
+          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.4s" begin="0.9s" repeatCount="indefinite" path="M496 140 C 575 140, 580 87, 656 87"/></circle>
+          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.4s" begin="0.9s" repeatCount="indefinite" path="M496 140 C 575 140, 580 87, 656 87"/></circle>
+          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.4s" begin="2.6s" repeatCount="indefinite" path="M496 140 C 575 140, 580 87, 656 87"/></circle>
+          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.4s" begin="2.6s" repeatCount="indefinite" path="M496 140 C 575 140, 580 87, 656 87"/></circle>
+          <!-- pc -> zoom/obs -->
+          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.4s" begin="1.4s" repeatCount="indefinite" path="M496 154 C 575 154, 580 191, 656 191"/></circle>
+          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.4s" begin="1.4s" repeatCount="indefinite" path="M496 154 C 575 154, 580 191, 656 191"/></circle>
+          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.4s" begin="3.0s" repeatCount="indefinite" path="M496 154 C 575 154, 580 191, 656 191"/></circle>
+          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.4s" begin="3.0s" repeatCount="indefinite" path="M496 154 C 575 154, 580 191, 656 191"/></circle>
         </g>
 
-        <!-- phone node -->
-        <g transform="translate(52,62)">
-          <rect class="node-box" width="68" height="128" rx="14"/>
-          <rect class="node-screen" x="8" y="12" width="52" height="88" rx="5"/>
-          <circle cx="34" cy="112" r="3" fill="#2dd4bf"/>
-          <text class="node-text" x="34" y="148" text-anchor="middle" font-size="11">ANDROID</text>
-        </g>
+        <!-- android device -->
+        <rect class="node-box" x="140" y="78" width="84" height="144" rx="14"/>
+        <rect class="node-screen" x="152" y="94" width="60" height="96" rx="6"/>
+        <circle cx="182" cy="205" r="4" fill="#2dd4bf"/>
+        <circle cx="224" cy="118" r="8" fill="#2dd4bf" opacity=".22"/>
+        <circle cx="224" cy="118" r="3.5" fill="#2dd4bf"/>
+        <circle cx="224" cy="196" r="8" fill="#a78bfa" opacity=".22"/>
+        <circle cx="224" cy="196" r="3.5" fill="#a78bfa"/>
+        <text class="node-text" x="182" y="248" text-anchor="middle" font-size="11" letter-spacing="3">ANDROID</text>
 
-        <!-- pc node -->
-        <g transform="translate(272,86)">
-          <rect class="node-box" width="72" height="50" rx="10"/>
-          <rect x="10" y="12" width="30" height="4" rx="2" fill="#2dd4bf" opacity=".8"/>
-          <rect x="10" y="22" width="44" height="3" rx="1.5" fill="#eef2f7" opacity=".18"/>
-          <rect x="10" y="30" width="36" height="3" rx="1.5" fill="#eef2f7" opacity=".18"/>
-          <path d="M22 136 v-14 M50 136 v-14" stroke="#eef2f7" stroke-opacity=".4" stroke-width="1.6"/>
-          <text class="node-text" x="36" y="152" text-anchor="middle" font-size="11">WINDOWS</text>
-        </g>
+        <!-- windows host -->
+        <rect class="node-box" x="400" y="108" width="96" height="74" rx="12"/>
+        <rect x="416" y="124" width="42" height="5" rx="2.5" fill="#2dd4bf" opacity=".85"/>
+        <rect x="416" y="138" width="62" height="4" rx="2" fill="#eef2f7" opacity=".16"/>
+        <rect x="416" y="150" width="48" height="4" rx="2" fill="#eef2f7" opacity=".10"/>
+        <path d="M448 208 v-26 M430 208 h36" stroke="#eef2f7" stroke-opacity=".35" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="496" cy="140" r="8" fill="#7dd3fc" opacity=".22"/>
+        <circle cx="496" cy="140" r="3.5" fill="#7dd3fc"/>
+        <circle cx="496" cy="154" r="8" fill="#a78bfa" opacity=".22"/>
+        <circle cx="496" cy="154" r="3.5" fill="#a78bfa"/>
+        <text class="node-text" x="448" y="248" text-anchor="middle" font-size="11" letter-spacing="3">WINDOWS</text>
 
-        <!-- app nodes -->
-        <g transform="translate(428,52)">
-          <rect class="node-box" width="72" height="30" rx="9"/>
-          <text class="app-text" x="36" y="19" text-anchor="middle" font-size="10.5">DISCORD</text>
-        </g>
-        <g transform="translate(428,166)">
-          <rect class="node-box" width="72" height="30" rx="9"/>
-          <text class="app-text" x="36" y="19" text-anchor="middle" font-size="10.5">ZOOM · OBS</text>
-        </g>
+        <!-- output targets -->
+        <rect class="node-box" x="656" y="64" width="112" height="46" rx="12"/>
+        <text class="app-text" x="712" y="92" text-anchor="middle" font-size="12" letter-spacing="2.5">DISCORD</text>
+        <rect class="node-box" x="656" y="168" width="112" height="46" rx="12"/>
+        <text class="app-text" x="712" y="196" text-anchor="middle" font-size="12" letter-spacing="2">ZOOM · OBS</text>
       </svg>
     </div>
   </div>

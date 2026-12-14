@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NodeFlow — Your Phone Is Already a Webcam</title>
+<meta name="description" content="NodeFlow turns your Android phone into a webcam and microphone for your Windows PC over LAN. No capture card, no cloud — pick it in Discord, Zoom, or OBS like any other camera." />
+<meta property="og:title" content="NodeFlow — Phone to PC Webcam & Mic" />
+<meta property="og:description" content="Stream your phone's camera and mic to your PC over LAN. No drivers to write, no accounts, no cloud." />
+<meta property="og:type" content="website" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #05060a;
+    --glass: rgba(255, 255, 255, 0.045);
+    --glass-2: rgba(255, 255, 255, 0.08);
+    --line: rgba(255, 255, 255, 0.1);
+    --line-strong: rgba(255, 255, 255, 0.2);
+    --text: #eef2f7;
+    --muted: #93a0b4;
+    --signal: #2dd4bf;
+    --signal-hot: #7dd3fc;
+    --violet: #a78bfa;
+    --pink: #f472b6;
+    --on-signal: #04211d;
+    --font-display: "Chakra Petch", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--ink);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection { background: rgba(45, 212, 191, 0.3); color: #fff; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 6px; }
+
+  /* ambient prismatic wash */
+  body::before {
+    content: "";
+    position: fixed; inset: 0; z-index: -2;
+    background:
+      radial-gradient(55vw 45vh at 12% -8%, rgba(45,212,191,.10), transparent 60%),
+      radial-gradient(50vw 42vh at 88% 4%, rgba(167,139,250,.09), transparent 60%),
+      radial-gradient(60vw 50vh at 50% 112%, rgba(125,211,252,.08), transparent 60%),
+      radial-gradient(40vw 35vh at 70% 45%, rgba(244,114,182,.045), transparent 65%);
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: -20%; z-index: -1;
+    background: conic-gradient(from 210deg at 50% 50%,
+      transparent 0deg, rgba(45,212,191,.05) 40deg, rgba(125,211,252,.05) 90deg,
+      rgba(167,139,250,.05) 150deg, rgba(244,114,182,.04) 210deg,
+      transparent 280deg);
+    animation: prism-drift 26s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes prism-drift { to { transform: rotate(360deg); } }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* ---------- liquid glass primitive ---------- */
+  .glass {
+    position: relative;
+    background: linear-gradient(150deg, rgba(255,255,255,.075), rgba(255,255,255,.025) 55%, rgba(255,255,255,.05));
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid rgba(255,255,255,.11);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.09),
+      inset 0 -1px 0 rgba(255,255,255,.03),
+      0 18px 50px rgba(0,0,0,.45);
+  }
+  /* prismatic edge: conic spectrum hairline on the border */
+  .glass.prism::before {
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(from var(--prism-a, 0deg),
+      transparent 0deg,
+      rgba(45,212,191,.65) 60deg,
+      rgba(125,211,252,.65) 130deg,
+      rgba(167,139,250,.65) 200deg,
+      rgba(244,114,182,.55) 260deg,
+      transparent 330deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  @property --prism-a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @media (prefers-reduced-motion: no-preference) {
+    .glass.prism::before { animation: prism-spin 9s linear infinite; }
+    @keyframes prism-spin { to { --prism-a: 360deg; } }
+  }
+
+  /* ---------- nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(5, 6, 10, 0.55);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  nav .wrap {
+    height: 62px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
+  .nav-link {
+    font-family: var(--font-mono); font-size: 13px; color: var(--muted);
+    text-decoration: none; transition: color 0.18s ease;
+  }
+  .nav-link:hover { color: var(--text); }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 88px 0 72px; }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 56px;
+    align-items: center;
+  }
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(42px, 6.2vw, 68px);
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    margin-bottom: 24px;
+    text-wrap: balance;
+  }
+  .hero .lede {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 46ch;
+    margin-bottom: 36px;
+  }
+  .cta-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-family: var(--font-body); font-weight: 600; font-size: 15px;
+    text-decoration: none; border-radius: 12px;
+    padding: 13px 24px;
+    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    cursor: pointer; border: 1px solid transparent;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, rgba(45,212,191,.95), rgba(45,212,191,.75));
+    color: var(--on-signal);
+    box-shadow: 0 10px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 36px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.4); }
+  .btn-ghost {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-color: rgba(255,255,255,.16);
+    color: var(--text);
+  }
+  .btn-ghost:hover { border-color: rgba(45,212,191,.6); color: var(--signal); transform: translateY(-1px); }
+
+  /* ---------- signal diagram (the artifact) ---------- */
+  .signal-panel {
+    border-radius: 24px;
+    padding: 26px 24px 20px;
+  }
+  .signal-title {
+    font-family: var(--font-mono); font-size: 11.5px;
+    letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted);
+    display: flex; justify-content: space-between;
+    margin-bottom: 18px;
+    position: relative; z-index: 1;
+  }
+  .signal-title span:last-child { color: var(--signal-hot); }
+  .flow-svg { width: 100%; height: auto; display: block; position: relative; z-index: 1; }
+  .node-box { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.4); stroke-width: 1.5; }
+  .node-screen { fill: none; stroke: rgba(45,212,191,.55); stroke-width: 1.2; }
+  .node-text { fill: #8b98a5; font-family: "JetBrains Mono", monospace; }
+  .app-text { fill: #eef2f7; font-family: "JetBrains Mono", monospace; }
+  .link-line { stroke: rgba(255,255,255,.16); stroke-width: 1.5; fill: none; }
+  .packet-halo { opacity: .22; }
+
+  /* ---------- spec strip ---------- */
+  .spec-strip {
+    border-top: 1px solid rgba(255,255,255,.08);
+    border-bottom: 1px solid rgba(255,255,255,.08);
+    padding: 22px 0;
+    background: rgba(255,255,255,.015);
+  }
+  .spec-strip .wrap {
+    display: flex; gap: 0; flex-wrap: wrap; align-items: baseline;
+    font-family: var(--font-mono); font-size: 13px; color: var(--muted);
+  }
+  .spec-strip span {
+    padding: 0 26px;
+    border-left: 1px solid rgba(255,255,255,.08);
+  }
+  .spec-strip span:first-child { border-left: none; padding-left: 0; }
+  .spec-strip b { color: var(--text); font-weight: 500; }
+
+  /* ---------- sections ---------- */
+  section { padding: 96px 0; }
+  .sec-head { max-width: 640px; margin-bottom: 64px; }
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: clamp(30px, 4vw, 44px);
+    font-weight: 700; letter-spacing: -0.025em; line-height: 1.08;
+    text-wrap: balance;
+    margin-bottom: 16px;
+  }
+  .sec-head p { color: var(--muted); font-size: 17px; max-width: 52ch; }
+
+  /* capabilities: divided editorial rows */
+  .caps { border-top: 1px solid rgba(255,255,255,.09); }
+  .cap {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 28px; align-items: center;
+    padding: 30px 0;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+  }
+  .cap h3 {
+    font-family: var(--font-display); font-size: 20px; font-weight: 600;
+    letter-spacing: -0.01em; margin-bottom: 6px;
+  }
+  .cap p { color: var(--muted); font-size: 15px; max-width: 56ch; }
+  .cap .tag {
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--muted);
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.04);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-radius: 999px; padding: 5px 12px;
+    white-space: nowrap;
+  }
+  .cap-icon { width: 44px; height: 44px; color: var(--signal); }
+
+  /* steps: glass slab with dividers */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    border-radius: 24px;
+    overflow: hidden;
+  }
+  .step {
+    padding: 34px 30px 38px;
+    background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .step + .step {
+    border-left: 1px solid rgba(255,255,255,.1);
+  }
+  .step h3 { font-family: var(--font-display); font-size: 19px; font-weight: 600; margin-bottom: 10px; letter-spacing: -0.01em; }
+  .step p { color: var(--muted); font-size: 14.5px; }
+  .step .cmd {
+    margin-top: 16px;
+    font-family: var(--font-mono); font-size: 12px;
+    color: var(--signal-hot);
+    background: rgba(125,211,252,.08);
+    border: 1px solid rgba(125,211,252,.2);
+    border-radius: 10px; padding: 8px 12px;
+    display: inline-block;
+  }
+
+  /* closing CTA */
+  .closing { text-align: center; padding: 110px 0; }
+  .closing h2 {
+    font-family: var(--font-display);
+    font-size: clamp(34px, 5vw, 56px);
+    font-weight: 700; letter-spacing: -0.03em; line-height: 1.05;
+    margin-bottom: 20px; text-wrap: balance;
+  }
+  .closing p { color: var(--muted); margin-bottom: 36px; font-size: 17px; }
+
+  footer {
+    border-top: 1px solid rgba(255,255,255,.08);
+    padding: 30px 0 44px;
+    color: var(--muted); font-size: 13.5px;
+    background: rgba(255,255,255,.012);
+  }
+  footer .wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  footer a { color: var(--signal); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  footer .mono { font-family: var(--font-mono); font-size: 12.5px; }
+
+  @media (max-width: 880px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 44px; }
+    .hero { padding: 64px 0 56px; }
+    .steps { grid-template-columns: 1fr; }
+    .step + .step { border-left: none; border-top: 1px solid rgba(255,255,255,.1); }
+    .cap { grid-template-columns: 36px 1fr; row-gap: 8px; }
+    .cap-icon { width: 32px; height: 32px; }
+    .cap .tag { grid-column: 2; justify-self: start; }
+  }
+  @media (max-width: 520px) {
+    .spec-strip .wrap { flex-direction: column; gap: 10px; }
+    .spec-strip span { border-left: none; padding: 0; }
+    .btn { width: 100%; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    body::after { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="#2dd4bf" stroke-width="1.8"/>
+        <path d="M8 12.5 L11 15.5 L16.5 9.5" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      NodeFlow
+    </a>
+    <a class="nav-link" href="https://github.com/Afkhomie/NodeFlow">github.com/Afkhomie/NodeFlow</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Your phone is already a webcam.</h1>
+      <p class="lede">NodeFlow streams your Android camera and microphone to your Windows PC over your local network, then hands them to Discord, Zoom, OBS — anything that accepts a webcam.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Afkhomie/NodeFlow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.71.5.09.68-.22.68-.48 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.17-1.11-1.48-1.11-1.48-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.36 1.12 2.93.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.79c.85 0 1.7.12 2.5.35 1.9-1.33 2.74-1.05 2.74-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.95.68 1.92 0 1.38-.01 2.5-.01 2.84 0 .27.18.58.69.48A10.05 10.05 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
+          Get NodeFlow
+        </a>
+        <a class="btn btn-ghost" href="#how">How it works</a>
+      </div>
+    </div>
+
+    <div class="signal-panel glass prism" role="img" aria-label="Diagram: video and audio signals flow from an Android phone to a Windows PC, then out to apps like Discord, Zoom and OBS.">
+      <div class="signal-title"><span>signal path</span><span>tcp :9843</span></div>
+      <svg class="flow-svg" viewBox="0 0 520 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- paths -->
+        <path class="link-line" d="M120 105 C 190 105, 200 150, 268 150"/>
+        <path class="link-line" d="M268 168 C 200 168, 190 195, 120 195"/>
+        <path class="link-line" d="M300 132 C 360 118, 380 105, 428 92"/>
+        <path class="link-line" d="M300 168 C 360 182, 380 195, 428 208"/>
+
+        <!-- packets: halo + core, spectrum colors -->
+        <g>
+          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.2s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.2s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.05s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.05s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.2s" begin="2.1s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.2s" begin="2.1s" repeatCount="indefinite" path="M120 105 C 190 105, 200 150, 268 150"/></circle>
+
+          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.2s" begin="0.5s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
+          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.2s" begin="0.5s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
+          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
+          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" path="M268 168 C 200 168, 190 195, 120 195"/></circle>
+
+          <circle class="packet-halo" r="8" fill="#a78bfa"><animateMotion dur="3.2s" begin="0.8s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
+          <circle r="3.5" fill="#a78bfa"><animateMotion dur="3.2s" begin="0.8s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
+          <circle class="packet-halo" r="8" fill="#2dd4bf"><animateMotion dur="3.2s" begin="1.9s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
+          <circle r="3.5" fill="#2dd4bf"><animateMotion dur="3.2s" begin="1.9s" repeatCount="indefinite" path="M300 132 C 360 118, 380 105, 428 92"/></circle>
+
+          <circle class="packet-halo" r="8" fill="#f472b6"><animateMotion dur="3.2s" begin="1.4s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
+          <circle r="3.5" fill="#f472b6"><animateMotion dur="3.2s" begin="1.4s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
+          <circle class="packet-halo" r="8" fill="#7dd3fc"><animateMotion dur="3.2s" begin="2.5s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
+          <circle r="3.5" fill="#7dd3fc"><animateMotion dur="3.2s" begin="2.5s" repeatCount="indefinite" path="M300 168 C 360 182, 380 195, 428 208"/></circle>
+        </g>
+
+        <!-- phone node -->
+        <g transform="translate(52,62)">
+          <rect class="node-box" width="68" height="128" rx="14"/>
+          <rect class="node-screen" x="8" y="12" width="52" height="88" rx="5"/>
+          <circle cx="34" cy="112" r="3" fill="#2dd4bf"/>
+          <text class="node-text" x="34" y="148" text-anchor="middle" font-size="11">ANDROID</text>
+        </g>
+
+        <!-- pc node -->
+        <g transform="translate(272,86)">
+          <rect class="node-box" width="72" height="50" rx="10"/>
+          <rect x="10" y="12" width="30" height="4" rx="2" fill="#2dd4bf" opacity=".8"/>
+          <rect x="10" y="22" width="44" height="3" rx="1.5" fill="#eef2f7" opacity=".18"/>
+          <rect x="10" y="30" width="36" height="3" rx="1.5" fill="#eef2f7" opacity=".18"/>
+          <path d="M22 136 v-14 M50 136 v-14" stroke="#eef2f7" stroke-opacity=".4" stroke-width="1.6"/>
+          <text class="node-text" x="36" y="152" text-anchor="middle" font-size="11">WINDOWS</text>
+        </g>
+
+        <!-- app nodes -->
+        <g transform="translate(428,52)">
+          <rect class="node-box" width="72" height="30" rx="9"/>
+          <text class="app-text" x="36" y="19" text-anchor="middle" font-size="10.5">DISCORD</text>
+        </g>
+        <g transform="translate(428,166)">
+          <rect class="node-box" width="72" height="30" rx="9"/>
+          <text class="app-text" x="36" y="19" text-anchor="middle" font-size="10.5">ZOOM · OBS</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<div class="spec-strip">
+  <div class="wrap">
+    <span><b>LAN only</b> — nothing leaves your network</span>
+    <span><b>~15 fps</b> adaptive quality</span>
+    <span><b>open source</b></span>
+    <span><b>Win10+</b> · <b>Android 8+</b></span>
+  </div>
+</div>
+
+<main>
+  <section>
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>What it actually does</h2>
+        <p>The phone is the sensor. The PC is the stage. NodeFlow is the wire between them — and then a virtual camera and mic that every app already knows how to read.</p>
+      </div>
+      <div class="caps">
+        <div class="cap">
+          <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <div>
+            <h3>Phone camera → real webcam</h3>
+            <p>Frames stream over TCP and feed the OBS virtual camera backend, so Discord and Zoom see an ordinary webcam source.</p>
+          </div>
+          <span class="tag">OBS Virtual Camera</span>
+        </div>
+        <div class="cap">
+          <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+          <div>
+            <h3>Phone mic → real microphone</h3>
+            <p>PCM audio routes into VB-Cable, so any app can record from "CABLE Output" while you talk into your phone.</p>
+          </div>
+          <span class="tag">VB-Cable</span>
+        </div>
+        <div class="cap">
+          <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <div>
+            <h3>Pair once, stream forever</h3>
+            <p>QR bootstrap or a six-character code over plain TCP. No servers, no accounts, no telemetry — your LAN, your rules.</p>
+          </div>
+          <span class="tag">LAN · TCP :9843</span>
+        </div>
+        <div class="cap">
+          <svg class="cap-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
+          <div>
+            <h3>Quality that adapts</h3>
+            <p>A LOW/MED/HIGH toggle retunes JPEG compression and frame rate live, so the stream survives whatever Wi-Fi you're on.</p>
+          </div>
+          <span class="tag">adaptive</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" style="padding-top:0">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Three steps to zero hardware</h2>
+        <p>From install to being on camera in under five minutes.</p>
+      </div>
+      <div class="steps glass prism">
+        <div class="step">
+          <h3>Run the PC app</h3>
+          <p>Launch NodeFlow on Windows. It generates a pairing code and QR automatically.</p>
+        </div>
+        <div class="step">
+          <h3>Pair the phone</h3>
+          <p>Install the Android app and scan the QR — or type the six-character code. Same Wi-Fi, that's it.</p>
+          <span class="cmd">nodeflow://connect?host=…&amp;code=…</span>
+        </div>
+        <div class="step">
+          <h3>Select it as your camera</h3>
+          <p>In Discord, Zoom, OBS, or anywhere else: pick "OBS Virtual Camera" and "CABLE Output" as your devices.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section class="closing">
+  <div class="wrap">
+    <h2>Your pocket cam<br/>is waiting.</h2>
+    <p>Free, open source, and lighter than the hardware it replaces.</p>
+    <a class="btn btn-primary" href="https://github.com/Afkhomie/NodeFlow">Star it on GitHub</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span class="mono">nodeflow // phone → pc over lan</span>
+    <span class="mono"><a href="https://github.com/Afkhomie/NodeFlow">github.com/Afkhomie/NodeFlow</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

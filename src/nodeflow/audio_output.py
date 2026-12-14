@@ -13,8 +13,9 @@ LogFn = Callable[[str], None]
 SAMPLE_RATE = 48000
 _BYTES_PER_FRAME_MONO = 2  # int16 mono
 
-# ~0.35 s max queued PCM before dropping oldest (smooth mobile jitter)
-_MAX_QUEUED_BYTES = SAMPLE_RATE * _BYTES_PER_FRAME_MONO // 6
+# ~0.35 s max queued PCM before dropping oldest (smooth mobile jitter).
+# Must stay above _PREBUFFER_BYTES or playback can never start.
+_MAX_QUEUED_BYTES = int(SAMPLE_RATE * _BYTES_PER_FRAME_MONO * 0.35)
 
 # Prebuffer before draining to the sink: absorbs network jitter and sets the
 # A/V sync offset (video is delayed by the same amount on the GUI side).

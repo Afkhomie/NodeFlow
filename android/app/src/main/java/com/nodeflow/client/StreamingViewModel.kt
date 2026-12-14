@@ -245,7 +245,8 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
                         // Digital gain with int16 clipping, applied before loudness/send.
                         var gi = 0
                         while (gi < pcmBytes) {
-                            val s = ((buffer[gi + 1].toInt() and 0xff) shl 8) or (buffer[gi].toInt() and 0xff)
+                            var s = ((buffer[gi + 1].toInt() and 0xff) shl 8) or (buffer[gi].toInt() and 0xff)
+                            if (s >= 0x8000) s -= 0x10000 // sign-extend int16
                             val v = (s * MIC_GAIN).coerceIn(-32768, 32767)
                             buffer[gi] = (v and 0xff).toByte()
                             buffer[gi + 1] = ((v shr 8) and 0xff).toByte()
@@ -256,7 +257,8 @@ class StreamingViewModel(application: Application) : AndroidViewModel(applicatio
                         if (++chunkTick % 4 == 0) {
                             var sum = 0.0
                             for (i in 0 until pcmBytes step 2) {
-                                val sample = ((buffer[i + 1].toInt() and 0xff) shl 8) or (buffer[i].toInt() and 0xff)
+                                var sample = ((buffer[i + 1].toInt() and 0xff) shl 8) or (buffer[i].toInt() and 0xff)
+                                if (sample >= 0x8000) sample -= 0x10000
                                 sum += sample * sample
                             }
                             val amp = Math.sqrt(sum / (pcmBytes / 2)).toInt()

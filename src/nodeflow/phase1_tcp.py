@@ -54,6 +54,8 @@ class Phase1TcpServer:
         self._server_socket: socket.socket | None = None
         self._stop_evt = threading.Event()
         self._ready_evt = threading.Event()
+        self._lock = threading.Lock()
+        self._active_client: socket.socket | None = None
 
     @property
     def running(self) -> bool:
@@ -164,13 +166,35 @@ class Phase1TcpServer:
                         # Frame payloads are huge base64 blobs already summarized by [FRAME]; skip them.
                         if not text.startswith(("VIDEO_FRAME|", "AUDIO_FRAME|")):
                             self._log(f"[RECV] peer={peer_addr} msg={text[:120]}")
-                        response, paired = self._handle_message(text, paired, peer_addr)
+                        response, new_paired = self._handle_message(text, paired, peer_addr)
                         client.sendall((response + "\n").encode("utf-8"))
+                        if new_paired and not paired:
+                            self._claim_client(client, peer_addr)
+                        paired = new_paired
                         is_frame = text.startswith(("VIDEO_FRAME|", "AUDIO_FRAME|"))
                         if not is_frame:
                             self._log(f"[RESP_SENT] peer={peer_addr} msg={response}")
             except OSError as exc:
                 self._log(f"[RECV-FAIL] peer={peer_addr} reason={exc}")
+            finally:
+                self._release_client(client)
+
+    def _claim_client(self, client: socket.socket, peer_addr: str) -> None:
+        """Newest successful pairing takes over; previous client is dropped."""
+        with self._lock:
+            old = self._active_client
+            self._active_client = client
+        if old is not None and old is not client:
+            self._log(f"[CLIENT_REPLACED] peer={peer_addr} dropped previous client")
+            try:
+                old.close()
+            except OSError:
+                pass
+
+    def _release_client(self, client: socket.socket) -> None:
+        with self._lock:
+            if self._active_client is client:
+                self._active_client = None
 
     def _handle_message(self, raw: str, paired: bool, peer_addr: str) -> tuple[str, bool]:
         try:

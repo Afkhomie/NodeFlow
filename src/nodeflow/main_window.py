@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import io
-import zlib
-import struct
 import time
+from collections import deque
 
 import qrcode
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QFont, QImage, QPixmap
+from PyQt6.QtGui import QCloseEvent, QFont, QImage, QPixmap, QTransform
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -25,10 +24,8 @@ from PyQt6.QtWidgets import (
 )
 
 from nodeflow.audio_output import AudioPlayback44100
-from nodeflow.pairing_util import generate_pairing_code, generate_qr_code
-from nodeflow.native_bridge import load_native
+from nodeflow.pairing_util import generate_pairing_code
 from nodeflow.phase1_tcp import get_lan_ipv4, Phase1TcpServer
-from nodeflow.stream_server import MSG_QUALITY_SET, MSG_AUDIO_MUTE, MSG_VIDEO_TOGGLE
 from nodeflow.ui_styles import NodeFlowStyles, NodeFlowTheme
 from nodeflow.particles import LightweightSnow
 from nodeflow.transmission_metrics import TransmissionMetrics
@@ -53,7 +50,7 @@ class _AudioRelay(QObject):
 
 
 class _ControlRelay(QObject):
-    control_ready = pyqtSignal(int, bytes)
+    control_ready = pyqtSignal(str, str)  # (msg_type, payload)
 
 
 class _ClientPairedRelay(QObject):
@@ -66,7 +63,6 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("NodeFlow Control Center")
         self.resize(1200, 760)
 
-        self._native = load_native()
         self._log_relay = _LogRelay()
         self._log_relay.append.connect(self._append_log)
         self._video_relay = _VideoRelay()
@@ -76,21 +72,27 @@ class MainWindow(QMainWindow):
 
         self._control_relay = _ControlRelay()
         self._control_relay.control_ready.connect(self._on_control_msg)
-        
+
         self._paired_relay = _ClientPairedRelay()
         self._paired_relay.paired.connect(self._on_client_paired)
 
         self._pairing_code = generate_pairing_code()
+        self._debug_log = open("nodeflow_debug.log", "a", encoding="utf-8")
         self._backend = Phase1TcpServer(
             PHASE1_TCP_PORT,
             self._pairing_code,
-            lambda m: self._log_relay.append.emit(m),
+            lambda m: (self._debug_log.write(m + "\n"), self._debug_log.flush(), self._log_relay.append.emit(m)),
             on_client_paired=lambda: self._paired_relay.paired.emit(),
             on_audio_frame=lambda audio: self._audio_relay.audio_ready.emit(audio, 1),
+            on_video_frame=lambda jpeg: self._video_relay.jpeg_ready.emit(jpeg),
+            on_control=lambda t, p: self._control_relay.control_ready.emit(t, p),
         )
 
         self._audio_player = AudioPlayback44100(self._append_log, self)
-        self._pending_jpeg: bytes | None = None
+        # A/V sync: hold frames ~200ms so video presentation matches the
+        # audio prebuffer depth (both streams share one ordered TCP connection).
+        self._av_delay_s = 0.2
+        self._frame_queue: deque[tuple[float, bytes]] = deque(maxlen=120)
         self._last_preview_pixmap: QPixmap | None = None
         self._preview_timer = QTimer(self)
         self._preview_timer.setInterval(33)
@@ -337,30 +339,24 @@ class MainWindow(QMainWindow):
         self._metrics_label.setText(f"Quality: {self._current_quality} | Audio: {audio_str}")
         self._metrics_label.show()
 
-    def _on_control_msg(self, msg_type: int, payload: bytes) -> None:
-        if msg_type == MSG_QUALITY_SET:
-            if payload:
-                # low, mid, high -> 480p, 720p, 1080p
-                q_str = payload.decode("utf-8")
-                self._current_quality = q_str
-                self._update_metrics_overlay()
-                self._append_log(f"Video quality set to: {q_str}")
-        elif msg_type == MSG_AUDIO_MUTE:
-            if payload:
-                val = payload[0]
-                self._is_muted = bool(val)
-                self._update_metrics_overlay()
-                self._append_log(f"Audio mute state: {self._is_muted}")
-        elif msg_type == MSG_VIDEO_TOGGLE:
-            if payload:
-                val = payload[0]
-                is_on = bool(val)
-                self._append_log(f"Video toggle state: {is_on}")
-                if not is_on:
-                    self._video_label.clear()
-                    self._video_label.setText("Video streaming paused by client")
-                    self._pending_jpeg = None
-                    self._last_preview_pixmap = None
+    def _on_control_msg(self, msg_type: str, payload: str) -> None:
+        if msg_type == "QUALITY":
+            self._current_quality = payload.strip() or self._current_quality
+            self._update_metrics_overlay()
+            self._append_log(f"Video quality set to: {self._current_quality}")
+        elif msg_type == "AUDIO":
+            on = payload.strip().upper() == "START"
+            self._is_muted = not on
+            self._update_metrics_overlay()
+            self._append_log(f"Audio {'unmuted' if on else 'muted'} by client")
+        elif msg_type == "VIDEO":
+            on = payload.strip().upper() == "START"
+            self._append_log(f"Video {'started' if on else 'stopped'} by client")
+            if not on:
+                self._video_label.clear()
+                self._video_label.setText("Video streaming paused by client")
+                self._frame_queue.clear()
+                self._last_preview_pixmap = None
 
     def _connection_banner(self) -> str:
         hint = f"{get_lan_ipv4()}:{PHASE1_TCP_PORT}"
@@ -370,27 +366,13 @@ class MainWindow(QMainWindow):
             f"(plain TCP on port <code>{PHASE1_TCP_PORT}</code>)"
         )
 
-    def _native_status_text(self) -> str:
-        if self._native is None:
-            return (
-                "Native module: not loaded (optional). Build with CMake under <b>native/</b> "
-                "to enable the CRC self-check."
-            )
-        sample = b"nodeflow"
-        py_crc = zlib.crc32(sample) & 0xFFFFFFFF
-        n_crc = self._native.crc32(sample)
-        ok = py_crc == n_crc
-        path = getattr(self._native, "path", None)
-        loc = f"<br><small>{path}</small>" if path else ""
-        if ok:
-            return f"Native module: loaded, CRC check OK.{loc}"
-        return (
-            f"Native module: loaded, CRC mismatch (check build). "
-            f"Python 0x{py_crc:08x} vs native 0x{n_crc:08x}{loc}"
-        )
-
     def _append_log(self, line: str) -> None:
         """Add a log line and maintain circular buffer (max 300 lines)."""
+        try:
+            self._debug_log.write(line + "\n")
+            self._debug_log.flush()
+        except Exception:
+            pass
         self._log.appendPlainText(line)
         self._log_line_count += 1
 
@@ -405,21 +387,27 @@ class MainWindow(QMainWindow):
 
     def _queue_preview_frame(self, jpeg: bytes) -> None:
         """Queue a video frame and track metrics."""
-        self._pending_jpeg = jpeg
+        self._frame_queue.append((time.monotonic(), jpeg))
         # Record frame for metrics tracking
         frame_size_kb = len(jpeg) / 1024
         self._metrics.record_frame(len(jpeg), processing_time_ms=0)
 
     def _flush_preview_frame(self) -> None:
-        data = self._pending_jpeg
+        now = time.monotonic()
+        data = None
+        # Take the newest frame old enough to match the audio delay.
+        while self._frame_queue and now - self._frame_queue[0][0] >= self._av_delay_s:
+            data = self._frame_queue.popleft()[1]
         if data is None:
             return
-        self._pending_jpeg = None
         img = QImage.fromData(data, "JPEG")
         if img.isNull():
             return
-        # Cache the decoded pixmap so resizeEvent doesn't re-decode JPEG
-        self._last_preview_pixmap = QPixmap.fromImage(img)
+        # Cache the decoded pixmap so resizeEvent doesn't re-decode JPEG.
+        # Phone camera frames arrive landscape; rotate 90° CW for portrait preview.
+        self._last_preview_pixmap = QPixmap.fromImage(img).transformed(
+            QTransform().rotate(90)
+        )
         self._apply_scaled_preview()
 
     def _apply_scaled_preview(self) -> None:
@@ -473,7 +461,7 @@ class MainWindow(QMainWindow):
         self._ready_poll.stop()
         self._preview_timer.stop()
         self._metrics_report_timer.stop()  # Stop metrics reporting
-        self._pending_jpeg = None
+        self._frame_queue.clear()
         self._last_preview_pixmap = None
         self._audio_player.stop()
         self._metrics_label.hide()

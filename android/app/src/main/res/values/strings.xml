@@ -1,29 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NodeFlow Client</string>
-    <string name="status_idle">Ready to connect</string>
-    <string name="connecting">CONNECTING...</string>
-    <string name="disconnect">DISCONNECT</string>
-    <string name="connect">CONNECT</string>
-    <string name="scan">SCAN</string>
-    <string name="stop_scan">STOP SCAN</string>
-    <string name="preview_label">VIDEO PREVIEW</string>
-    <string name="loudness_label">AUDIO LOUDNESS</string>
-    <string name="advanced_settings">ADVANCED SETTINGS</string>
-    <string name="manual_ip_label">MANUAL IP ADDRESS</string>
-    <string name="manual_port_label">MANUAL PORT</string>
-    <string name="manual_code_label">MANUAL PAIRING CODE</string>
-    <string name="video_preview_hint">Live video feed will appear here.</string>
-    <string name="audio_loudness_hint">Real-time audio levels visualized.</string>
-    <string name="audio_start_hint">Toggle audio streaming on or off.</string>
-    <string name="video_start_hint">Toggle video streaming on or off.</string>
-    <string name="flip_camera_hint">Switch between front and back camera.</string>
-    <string name="scan_hint">Open camera to scan QR code.</string>
-    <string name="qr_input_hint">Enter 6-digit QR code to connect.</string>
-    <string name="quality_hint">Choose stream quality (480P / 720P / 1080P).</string>
     <string-array name="quality_options">
-        <item>1080p</item>
-        <item>720p</item>
-        <item>480p</item>
+        <item>LOW</item>
+        <item>MED</item>
+        <item>HIGH</item>
     </string-array>
 </resources>

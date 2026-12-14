@@ -3,16 +3,14 @@ package com.nodeflow.client;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.media.AudioFormat;
-import android.media.AudioRecord;
-import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.ImageButton;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -32,44 +30,44 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.Observer;
 
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.textfield.TextInputEditText;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.vision.barcode.BarcodeScanner;
 import com.google.mlkit.vision.barcode.BarcodeScanning;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.common.InputImage;
 
-import java.io.IOException;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "NodeFlow";
     private PreviewView previewView;
-    private TextInputEditText ipField;
-    private TextInputEditText portField;
-    private TextInputEditText codeField;
-    private TextInputEditText qrCodeField;
-    private MaterialButton toggleButton;
-    private MaterialButton scanButton;
+    private EditText ipField;
+    private EditText portField;
+    private EditText codeField;
+    private EditText qrCodeField;
+    private Button toggleButton;
     private TextView statusText;
     private ProgressBar loudnessMeter;
-    private ImageButton muteToggle;
-    private ImageButton videoToggle;
-    private ImageButton menuButton;
-    private View advancedSettingsCard;
+    private Button muteToggle;
+    private Button videoToggle;
     private Spinner qualitySpinner;
 
     private StreamingViewModel viewModel;
-    private final AppController controller = new AppController();
-    private final AtomicBoolean streaming = new AtomicBoolean(false);
+    private AppController controller;
     private final AtomicBoolean isPaired = new AtomicBoolean(false);
     private final AtomicBoolean videoEnabled = new AtomicBoolean(true);
     private final AtomicBoolean audioMuted = new AtomicBoolean(false);
+    private final AtomicBoolean cameraEnabled = new AtomicBoolean(false);
+    private boolean pairSetupDone = false;
+    private ProcessCameraProvider cameraProvider;
 
     private volatile long lastVideoSentMs;
+    private int dbgFrames;
+    private final java.util.concurrent.ExecutorService frameSender =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService cameraExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final int VIDEO_MIN_INTERVAL_MS = 33; // ~30fps
     
     // Quality mapping for JPEG compression
@@ -80,8 +78,14 @@ public class MainActivity extends AppCompatActivity {
 
     private ActivityResultLauncher<String[]> permissionLauncher;
     private boolean isScanning = false;
+    private boolean pendingCameraEnable = false;
     private String pendingIp;
     private int pendingPort;
+    private String pendingCode;
+    private String activePairCode;
+    private final AtomicBoolean connectInFlight = new AtomicBoolean(false);
+    private volatile long connectInFlightAt;
+    private android.content.SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -90,6 +94,8 @@ public class MainActivity extends AppCompatActivity {
 
         // Initialize ViewModel
         viewModel = new ViewModelProvider(this).get(StreamingViewModel.class);
+        controller = viewModel.getController();
+        prefs = getSharedPreferences("nodeflow", MODE_PRIVATE);
 
         previewView = findViewById(R.id.preview_view);
         ipField = findViewById(R.id.ip_field);
@@ -97,13 +103,10 @@ public class MainActivity extends AppCompatActivity {
         codeField = findViewById(R.id.code_field);
         qrCodeField = findViewById(R.id.qr_code_field);
         toggleButton = findViewById(R.id.toggle_button);
-        scanButton = findViewById(R.id.scan_button);
         statusText = findViewById(R.id.status_text);
         loudnessMeter = findViewById(R.id.loudness_meter);
         muteToggle = findViewById(R.id.mic_toggle);
         videoToggle = findViewById(R.id.cam_toggle);
-        menuButton = findViewById(R.id.menu_button);
-        advancedSettingsCard = findViewById(R.id.advanced_settings_card);
         qualitySpinner = findViewById(R.id.quality_spinner);
 
         setupQualitySpinner();
@@ -111,9 +114,10 @@ public class MainActivity extends AppCompatActivity {
         permissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestMultiplePermissions(),
                 result -> {
-                    if (Boolean.TRUE.equals(result.get(Manifest.permission.CAMERA))) {
-                        openCamera();
-                    } else {
+                    if (Boolean.TRUE.equals(result.get(Manifest.permission.CAMERA)) && pendingCameraEnable) {
+                        pendingCameraEnable = false;
+                        toggleCamera();
+                    } else if (!Boolean.TRUE.equals(result.get(Manifest.permission.CAMERA))) {
                         Toast.makeText(this, "Camera permission required", Toast.LENGTH_LONG).show();
                     }
                     if (!Boolean.TRUE.equals(result.get(Manifest.permission.RECORD_AUDIO))) {
@@ -130,56 +134,35 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        menuButton.setOnClickListener(v -> {
-            int visibility = advancedSettingsCard.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE;
-            advancedSettingsCard.setVisibility(visibility);
-        });
-
-        scanButton.setOnClickListener(v -> {
-            if (!isIdleState()) {
-                Toast.makeText(this, "Scan is only available while idle", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            isScanning = !isScanning;
-            scanButton.setText(isScanning ? "STOP SCAN" : "SCAN");
-            statusText.setText(isScanning ? "Scanning for QR code..." : "Idle");
-        });
-
         muteToggle.setOnClickListener(v -> {
             if (!isPairedState()) {
                 return;
             }
             audioMuted.set(!audioMuted.get());
-            muteToggle.setImageResource(audioMuted.get() ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_lock_silent_mode_off);
+            muteToggle.setText(audioMuted.get() ? "Mic Off" : "Mic On");
             if (controller.getState() == AppController.State.PAIRED || controller.getState() == AppController.State.STREAMING) {
                 viewModel.toggleAudio(!audioMuted.get());
             }
         });
 
-        videoToggle.setOnClickListener(v -> {
-            if (!isPairedState()) {
-                return;
-            }
-            videoEnabled.set(!videoEnabled.get());
-            videoToggle.setAlpha(videoEnabled.get() ? 1.0f : 0.4f);
-            if (controller.getState() == AppController.State.PAIRED || controller.getState() == AppController.State.STREAMING) {
-                viewModel.toggleVideo(videoEnabled.get());
-            }
-        });
+        videoToggle.setOnClickListener(v -> toggleCamera());
 
-        if (hasPermissions()) {
-            openCamera();
-        } else {
+        if (!hasPermissions()) {
             permissionLauncher.launch(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO});
         }
 
         handleIntent(getIntent());
+        registerUiStateObserver();
         refreshUiForState();
+        
+        // Initialize button states
+        muteToggle.setText("Mic On");
+        videoToggle.setText("Cam: Off");
+        statusText.setText("Camera off — tap Cam: On to scan & connect");
     }
 
     private void setupQualitySpinner() {
-        String[] options = {"LOW", "MED", "HIGH"};
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, options);
+        ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(this, R.array.quality_options, android.R.layout.simple_spinner_item);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         qualitySpinner.setAdapter(adapter);
         qualitySpinner.setSelection(1);
@@ -230,6 +213,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean tryStartConnect() {
+        long now = System.currentTimeMillis();
+        if (connectInFlight.get() && now - connectInFlightAt > 15000) {
+            Log.w(TAG, "Connect in-flight stale >15s, resetting");
+            connectInFlight.set(false);
+        }
+        if (connectInFlight.compareAndSet(false, true)) {
+            connectInFlightAt = now;
+            return true;
+        }
+        return false;
+    }
+
     private void startConnectFlow() {
         String host = getFieldText(ipField);
         String portText = getFieldText(portField);
@@ -240,6 +236,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (portText.isEmpty() && pendingPort > 0) {
             portText = String.valueOf(pendingPort);
+        }
+        if (code.isEmpty() && pendingCode != null) {
+            code = pendingCode;
         }
         if (code.isEmpty()) {
             code = getFieldText(qrCodeField);
@@ -266,9 +265,16 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        if (!tryStartConnect()) {
+            Log.w(TAG, "Connect already in flight, ignoring");
+            return;
+        }
+        Log.i(TAG, "Connect flow start: " + host + ":" + port + " code=" + code);
         pendingIp = host.trim();
         pendingPort = port;
         final String pairCode = code.trim().toUpperCase();
+        pendingCode = pairCode;
+        activePairCode = pairCode;
 
         toggleButton.setEnabled(false);
         toggleButton.setText("CONNECTING...");
@@ -277,24 +283,41 @@ public class MainActivity extends AppCompatActivity {
 
         // Use ViewModel coroutine for connection - replaced raw Thread
         viewModel.connect(pendingIp, pendingPort, pairCode);
-        
-        // Observe the connection result via ViewModel state LiveData
+    }
+
+    private void registerUiStateObserver() {
         viewModel.uiStateLiveData.observe(this, new Observer<UIState>() {
             @Override
             public void onChanged(UIState uiState) {
+                loudnessMeter.setProgress(uiState.loudnessLevel);
                 if (uiState.connectionState == ConnectionState.PAIRED) {
+                    connectInFlight.set(false);
                     isPaired.set(true);
-                    statusText.setText("Handshake OK: ready for audio");
+                    statusText.setText("Connected successfully");
+                    if (!pairSetupDone) {
+                        pairSetupDone = true;
+                        if (pendingIp != null && pendingPort > 0 && activePairCode != null) {
+                            prefs.edit()
+                                    .putString("host", pendingIp)
+                                    .putInt("port", pendingPort)
+                                    .putString("code", activePairCode)
+                                    .apply();
+                        }
+                        // Start audio capture and receiver using ViewModel coroutines
+                        viewModel.startAudioCapture();
+                        viewModel.startReceiver();
+                    }
                     refreshUiForState();
-                    // Start audio capture and receiver using ViewModel coroutines
-                    viewModel.startAudioCapture();
-                    viewModel.startReceiver();
                 } else if (uiState.connectionState == ConnectionState.ERROR) {
-                    streaming.set(false);
+                    connectInFlight.set(false);
+                    pairSetupDone = false;
                     isPaired.set(false);
                     statusText.setText("Error: " + uiState.statusMessage);
                     refreshUiForState();
-                    controller.reset();
+                    viewModel.resetController();
+                } else if (uiState.connectionState == ConnectionState.IDLE) {
+                    pairSetupDone = false;
+                    isPaired.set(false);
                 } else if (uiState.connectionState == ConnectionState.CONNECTING) {
                     statusText.setText(uiState.statusMessage);
                 }
@@ -303,15 +326,63 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void stopStreaming() {
+        connectInFlight.set(false);
         Log.i(TAG, "Disconnecting from server");
-        streaming.set(false);
+        pairSetupDone = false;
         isPaired.set(false);
-        controller.stopStreamingMode();
+        viewModel.stopStreaming();
         viewModel.disconnect();
         runOnUiThread(() -> {
-            statusText.setText("Disconnected");
+            statusText.setText("Ready to connect");
             refreshUiForState();
         });
+    }
+
+    private void toggleCamera() {
+        boolean enable = !cameraEnabled.get();
+        cameraEnabled.set(enable);
+        videoToggle.setText(enable ? "Cam: On" : "Cam: Off");
+        if (enable) {
+            if (hasPermissions()) {
+                openCamera();
+            } else {
+                pendingCameraEnable = true;
+                permissionLauncher.launch(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO});
+                cameraEnabled.set(false);
+                videoToggle.setText("Cam: Off");
+                return;
+            }
+            videoEnabled.set(true);
+            if (isIdleState()) {
+                String savedHost = prefs.getString("host", null);
+                int savedPort = prefs.getInt("port", 0);
+                String savedCode = prefs.getString("code", null);
+                if (savedHost != null && savedPort > 0 && savedCode != null && savedCode.length() == 6) {
+                    Log.i(TAG, "CamOn auto-connect saved=" + savedHost + ":" + savedPort);
+                    applyConnectionFields(savedHost, String.valueOf(savedPort), savedCode, "saved:" + savedHost);
+                    statusText.setText("Auto-connecting to " + savedHost + "...");
+                    startConnectFlow();
+                } else {
+                    Log.i(TAG, "CamOn: no saved creds, scanning QR");
+                    statusText.setText("Scanning for QR code...");
+                }
+            }
+            if (isPairedState()) {
+                viewModel.toggleVideo(true);
+            }
+        } else {
+            isScanning = false;
+            videoEnabled.set(false);
+            if (cameraProvider != null) {
+                cameraProvider.unbindAll();
+            }
+            if (isPairedState()) {
+                stopStreaming();
+            } else if (isIdleState()) {
+                statusText.setText("Camera off — tap Cam: On to scan & connect");
+            }
+        }
+        refreshUiForState();
     }
 
     private void openCamera() {
@@ -332,13 +403,17 @@ public class MainActivity extends AppCompatActivity {
 
         ImageAnalysis analysis = new ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build();
 
         BarcodeScanner scanner = BarcodeScanning.getClient();
 
-        // Use main thread executor for camera analysis - replaced custom cameraExecutor
-        analysis.setAnalyzer(ContextCompat.getMainExecutor(this), image -> {
+        // Analyzer does JPEG encode — keep it off the main thread.
+        analysis.setAnalyzer(cameraExecutor, image -> {
             try {
+                if (++dbgFrames % 60 == 0) {
+                    Log.i(TAG, "Analyzer: state=" + controller.getState() + " video=" + videoEnabled.get() + " scanning=" + isScanning);
+                }
                 if (isScanning) {
                     processImageForQr(image, scanner);
                 }
@@ -349,25 +424,34 @@ public class MainActivity extends AppCompatActivity {
                         byte[] jpeg = CameraFrames.toJpeg(image, currentJpegQuality);
                         if (jpeg.length > 0) {
                             lastVideoSentMs = now;
-                            controller.sendVideoFrame(jpeg);
+                            frameSender.execute(() -> {
+                                try {
+                                    controller.sendVideoFrame(jpeg);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Video send failed", e);
+                                }
+                            });
                         }
                     }
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Analyzer error", e);
-                handleTransportFailure("Streaming error: " + e.getMessage());
             } finally {
                 image.close();
             }
         });
 
+        cameraProvider = provider;
         provider.unbindAll();
         provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis);
     }
 
     private void processImageForQr(ImageProxy image, BarcodeScanner scanner) {
-        @SuppressWarnings("UnsafeOptInUsageError")
-        InputImage inputImage = InputImage.fromMediaImage(image.getImage(), image.getImageInfo().getRotationDegrees());
+        android.graphics.Bitmap bmp = CameraFrames.toBitmap(image);
+        if (bmp == null) {
+            return;
+        }
+        InputImage inputImage = InputImage.fromBitmap(bmp, image.getImageInfo().getRotationDegrees());
         scanner.process(inputImage)
                 .addOnSuccessListener(barcodes -> {
                     for (Barcode barcode : barcodes) {
@@ -409,21 +493,13 @@ public class MainActivity extends AppCompatActivity {
         applyConnectionFields(host, portText, code, raw);
         runOnUiThread(() -> {
             isScanning = false;
-            scanButton.setText("SCAN");
-            statusText.setText("QR Scanned: Ready to connect");
+            statusText.setText("QR scanned — connecting...");
             Toast.makeText(this, "QR Scanned!", Toast.LENGTH_SHORT).show();
+            if (isIdleState()) {
+                startConnectFlow();
+            }
         });
         Log.i(TAG, "QR scanned: host=" + pendingIp + " port=" + pendingPort + " code=" + code);
-    }
-
-    private void handleTransportFailure(String message) {
-        streaming.set(false);
-        isPaired.set(false);
-        controller.reset();
-        runOnUiThread(() -> {
-            statusText.setText(message);
-            refreshUiForState();
-        });
     }
 
     private void applyConnectionFields(String host, String portText, String code, String rawText) {
@@ -436,7 +512,8 @@ public class MainActivity extends AppCompatActivity {
 
         pendingIp = host.trim();
         pendingPort = parsedPort;
-        String trimmedCode = code.trim().toUpperCase();
+        pendingCode = code.trim().toUpperCase();
+        String trimmedCode = pendingCode;
         runOnUiThread(() -> {
             ipField.setText(pendingIp);
             portField.setText(String.valueOf(pendingPort));
@@ -449,26 +526,23 @@ public class MainActivity extends AppCompatActivity {
         AppController.State state = controller.getState();
         boolean idleOrError = state == AppController.State.IDLE || state == AppController.State.ERROR;
         boolean paired = state == AppController.State.PAIRED || state == AppController.State.STREAMING;
-        boolean pairing = state == AppController.State.CONNECTING || state == AppController.State.CONNECTED || state == AppController.State.PAIRING;
 
-        toggleButton.setEnabled(idleOrError || paired);
-        toggleButton.setText(paired ? "DISCONNECT" : (state == AppController.State.CONNECTING ? "CONNECTING..." : "CONNECT"));
-        scanButton.setEnabled(idleOrError);
+        toggleButton.setEnabled(idleOrError);
+        toggleButton.setText(paired ? "Connected" : (state == AppController.State.CONNECTING ? "CONNECTING..." : "Connect"));
         muteToggle.setEnabled(paired);
-        videoToggle.setEnabled(paired);
+        videoToggle.setEnabled(true);
         qualitySpinner.setEnabled(paired);
         ipField.setEnabled(idleOrError);
         portField.setEnabled(idleOrError);
         codeField.setEnabled(idleOrError);
         qrCodeField.setEnabled(idleOrError);
-        advancedSettingsCard.setEnabled(idleOrError);
-        menuButton.setEnabled(idleOrError || paired || pairing);
 
-        float dimmed = paired ? 1.0f : 0.45f;
+        isScanning = cameraEnabled.get() && idleOrError;
+
+        float dimmed = paired ? 1.0f : 0.5f;
         muteToggle.setAlpha(dimmed);
-        videoToggle.setAlpha(dimmed);
+        videoToggle.setAlpha(1.0f);
         qualitySpinner.setAlpha(dimmed);
-        scanButton.setAlpha(idleOrError ? 1.0f : 0.45f);
         if (state == AppController.State.IDLE) {
             loudnessMeter.setProgress(0);
         }
@@ -484,7 +558,7 @@ public class MainActivity extends AppCompatActivity {
         return state == AppController.State.PAIRED || state == AppController.State.STREAMING;
     }
 
-    private String getFieldText(TextInputEditText field) {
+    private String getFieldText(EditText field) {
         if (field == null || field.getText() == null) {
             return "";
         }
@@ -493,8 +567,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        frameSender.shutdown();
+        cameraExecutor.shutdown();
         stopStreaming();
-        controller.close();
         super.onDestroy();
     }
 }

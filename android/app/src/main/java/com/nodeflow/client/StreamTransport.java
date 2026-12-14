@@ -42,40 +42,6 @@ public final class StreamTransport implements AutoCloseable {
         return socket != null && socket.isConnected() && !socket.isClosed();
     }
 
-    public synchronized void sendVideoJpeg(byte[] jpeg) {
-        sendMessage(new Protocol.Message(Protocol.TYPE_VIDEO_FRAME, Protocol.encodeBinaryPayload(jpeg)));
-    }
-
-    public synchronized void sendAudioFramePcm16(byte[] pcm16LePayload) {
-        sendMessage(new Protocol.Message(Protocol.TYPE_AUDIO_FRAME, Protocol.encodeBinaryPayload(pcm16LePayload)));
-    }
-
-    public synchronized void sendAudioToggle(boolean enabled) {
-        sendMessage(new Protocol.Message(Protocol.TYPE_AUDIO, enabled ? "START" : "STOP"));
-    }
-
-    public synchronized void sendPairRequest(String code) throws IOException {
-        sendHello(code);
-    }
-
-    public synchronized void sendHello(String code) throws IOException {
-        if (!isConnected()) return;
-        sendMessage(new Protocol.Message(Protocol.TYPE_HELLO, code == null ? "" : code.trim().toUpperCase()));
-    }
-
-    public synchronized void sendQualitySet(String quality) {
-        String value = quality == null ? "" : quality.trim().toUpperCase();
-        sendMessage(new Protocol.Message(Protocol.TYPE_QUALITY, value));
-    }
-
-    public synchronized void sendAudioMute(boolean muted) {
-        sendAudioToggle(!muted);
-    }
-
-    public synchronized void sendVideoToggle(boolean on) {
-        sendMessage(new Protocol.Message(Protocol.TYPE_VIDEO, on ? "START" : "STOP"));
-    }
-
     /** Blocking read of next plain-text server line. */
     public ServerMessage receiveMessage() throws IOException {
         String line = readLine();
@@ -127,7 +93,8 @@ public final class StreamTransport implements AutoCloseable {
         try {
             out.write(line.getBytes(StandardCharsets.UTF_8));
             out.flush();
-            Log.i(TAG, "TCP -> " + line.trim());
+            String trimmed = line.trim();
+            Log.i(TAG, "TCP -> " + (trimmed.length() > 120 ? trimmed.substring(0, 60) + "...<" + (trimmed.length() - 60) + " chars>" : trimmed));
         } catch (IOException e) {
             Log.e(TAG, "TCP send failed", e);
             closeQuietly();

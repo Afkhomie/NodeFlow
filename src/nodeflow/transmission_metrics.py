@@ -73,10 +73,6 @@ class TransmissionMetrics:
         self._last_frame_time = now
         self._cpu_lag_times.append(processing_time_ms)
 
-    def record_frame_drop(self, count: int = 1) -> None:
-        """Record skipped frames due to CPU lag."""
-        self._frame_drops += count
-
     def record_audio_chunk(self, pcm_bytes: int, jitter_depth_ms: float) -> None:
         """
         Record an audio chunk and current jitter buffer depth.
@@ -87,17 +83,6 @@ class TransmissionMetrics:
         """
         self._total_audio_bytes += pcm_bytes
         self._audio_jitter_depths.append(jitter_depth_ms)
-
-    def set_buffer_util(self, current_pct: float, peak_pct: float) -> None:
-        """
-        Update circular buffer utilization metrics.
-        
-        Args:
-            current_pct: Current buffer utilization (0-100%).
-            peak_pct: Peak utilization since last report.
-        """
-        self._buffer_current_util = min(100.0, max(0.0, current_pct))
-        self._buffer_peak_util = max(self._buffer_peak_util, peak_pct)
 
     def get_snapshot(self) -> StreamMetrics:
         """
@@ -132,6 +117,12 @@ class TransmissionMetrics:
             else 0.0
         )
 
+        # Roll the bitrate window: called on the report cadence, so each
+        # snapshot covers only bytes received since the previous snapshot.
+        self._total_video_bytes = 0
+        self._total_audio_bytes = 0
+        self._last_report_time = time.monotonic()
+
         return StreamMetrics(
             fps=fps,
             bitrate_mbps=bitrate_mbps,
@@ -140,18 +131,6 @@ class TransmissionMetrics:
             cpu_lag_ms=cpu_lag_ms,
             audio_jitter_ms=audio_jitter_ms,
         )
-
-    def should_report(self) -> bool:
-        """Check if it's time to report metrics (based on report_interval)."""
-        now = time.monotonic()
-        if now - self._last_report_time >= self._report_interval:
-            self._last_report_time = now
-            # Reset byte counters after reporting
-            self._total_video_bytes = 0
-            self._total_audio_bytes = 0
-            self._buffer_peak_util = 0.0
-            return True
-        return False
 
     def reset(self) -> None:
         """Reset all metrics (called on new connection)."""

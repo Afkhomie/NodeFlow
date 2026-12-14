@@ -25,7 +25,7 @@ public final class CameraFrames {
         }
     }
 
-    private static Bitmap toBitmap(ImageProxy image) {
+    public static Bitmap toBitmap(ImageProxy image) {
         if (image.getPlanes().length < 1) {
             return null;
         }

@@ -22,3 +22,7 @@ android/local.properties
 android/*.iml
 android/.idea/
 android/app/release/
+
+# logs
+nf_logcat*.txt
+*.log

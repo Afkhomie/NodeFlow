@@ -10,11 +10,15 @@ from PyQt6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 LogFn = Callable[[str], None]
 
-SAMPLE_RATE = 44100
+SAMPLE_RATE = 48000
 _BYTES_PER_FRAME_MONO = 2  # int16 mono
 
 # ~0.35 s max queued PCM before dropping oldest (smooth mobile jitter)
 _MAX_QUEUED_BYTES = SAMPLE_RATE * _BYTES_PER_FRAME_MONO // 6
+
+# Prebuffer before draining to the sink: absorbs network jitter and sets the
+# A/V sync offset (video is delayed by the same amount on the GUI side).
+_PREBUFFER_BYTES = SAMPLE_RATE * _BYTES_PER_FRAME_MONO // 5  # 200 ms
 
 
 class AudioPlayback44100(QObject):
@@ -29,6 +33,8 @@ class AudioPlayback44100(QObject):
         self._io = None
         self._started = False
         self._open_failed = False
+        self._primed = False
+        self._drain_err_logged = False  # prebuffer satisfied at least once
 
         self._timer = QTimer(self)
         self._timer.setInterval(10)
@@ -52,7 +58,8 @@ class AudioPlayback44100(QObject):
         while self._pending_byte_len > _MAX_QUEUED_BYTES and len(self._ring) > 1:
             dropped = self._ring.popleft()
             self._pending_byte_len -= len(dropped)
-        if not self._timer.isActive() and self._io is not None:
+        if not self._timer.isActive() and self._io is not None and (self._primed or self._pending_byte_len >= _PREBUFFER_BYTES):
+            self._primed = True
             self._timer.start()
 
     def _open_sink(self) -> None:
@@ -78,6 +85,7 @@ class AudioPlayback44100(QObject):
             self._sink = QAudioSink(device, fmt, self)
             self._io = self._sink.start()
             self._started = True
+            self._log(f"audio output started: {device.description()} {SAMPLE_RATE}Hz mono")
         except Exception as e:
             self._log(f"audio output failed ({SAMPLE_RATE} Hz): {e}")
 
@@ -92,6 +100,10 @@ class AudioPlayback44100(QObject):
             chunk = QByteArray(block[:take])
             n = self._io.write(chunk)
             if n <= 0:
+                if not self._drain_err_logged:
+                    self._drain_err_logged = True
+                    err = self._sink.error() if self._sink else "no sink"
+                    self._log(f"audio drain write failed: n={n} state={self._sink.state() if self._sink else '?'} error={err}")
                 break
             written += n
             if n >= len(block):
@@ -117,3 +129,5 @@ class AudioPlayback44100(QObject):
         self._io = None
         self._started = False
         self._open_failed = False
+        self._primed = False
+        self._drain_err_logged = False

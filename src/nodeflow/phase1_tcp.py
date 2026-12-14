@@ -41,13 +41,16 @@ def get_lan_ipv4() -> str:
 class Phase1TcpServer:
     """Phase 1: strict line protocol with HELLO auth and control messages."""
 
-    def __init__(self, port: int, pairing_code: str, log_fn: LogFn, on_client_paired: Callable[[], None] | None = None, on_audio_frame: Callable[[bytes], None] | None = None) -> None:
+    def __init__(self, port: int, pairing_code: str, log_fn: LogFn, on_client_paired: Callable[[], None] | None = None, on_audio_frame: Callable[[bytes], None] | None = None, on_video_frame: Callable[[bytes], None] | None = None, on_control: Callable[[str, str], None] | None = None) -> None:
         self._port = port
         self._pairing_code = pairing_code
         self._log = log_fn
         self._on_client_paired = on_client_paired
         self._on_audio_frame = on_audio_frame
+        self._on_video_frame = on_video_frame
+        self._on_control = on_control
         self._thread: threading.Thread | None = None
+        self._frame_seq = 0
         self._server_socket: socket.socket | None = None
         self._stop_evt = threading.Event()
         self._ready_evt = threading.Event()
@@ -55,6 +58,10 @@ class Phase1TcpServer:
     @property
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def listening(self) -> bool:
+        return self._ready_evt.is_set()
 
     @property
     def ready(self) -> threading.Event:
@@ -108,35 +115,13 @@ class Phase1TcpServer:
                 except OSError:
                     break
 
-                with client:
-                    peer_addr = f"{peer[0]}:{peer[1]}"
-                    client.settimeout(1.0)
-                    self._log(f"[CLIENT_CONNECTED] peer={peer_addr}")
-                    try:
-                        paired = False
-                        buffer = b""
-                        while not self._stop_evt.is_set():
-                            try:
-                                chunk = client.recv(4096)
-                            except socket.timeout:
-                                continue
-                            if not chunk:
-                                break
-                            buffer += chunk
-                            while b"\n" in buffer:
-                                raw_line, buffer = buffer.split(b"\n", 1)
-                                line = raw_line.strip()
-                                if not line:
-                                    continue
-                                text = line.decode("utf-8", errors="replace")
-                                self._log(f"[RECV] peer={peer_addr} msg={text}")
-                                response, paired = self._handle_message(text, paired, peer_addr)
-                                client.sendall((response + "\n").encode("utf-8"))
-                                self._log(f"[RESP_SENT] peer={peer_addr} msg={response}")
-                    except socket.timeout:
-                        self._log(f"[RECV-TIMEOUT] peer={peer_addr}")
-                    except OSError as exc:
-                        self._log(f"[RECV-FAIL] peer={peer_addr} reason={exc}")
+                peer_addr = f"{peer[0]}:{peer[1]}"
+                threading.Thread(
+                    target=self._handle_client,
+                    args=(client, peer_addr),
+                    name=f"NodeFlowClient-{peer[1]}",
+                    daemon=True,
+                ).start()
         finally:
             self._ready_evt.clear()
             try:
@@ -145,6 +130,47 @@ class Phase1TcpServer:
                 pass
             self._server_socket = None
             self._log("[NET-STOP] phase1 tcp server stopped")
+
+    # Idle clients are reaped so dead sockets can't pin a handler thread forever.
+    _IDLE_TIMEOUTS_BEFORE_CLOSE = 120  # ~2 min at 1s recv timeout
+
+    def _handle_client(self, client: socket.socket, peer_addr: str) -> None:
+        with client:
+            client.settimeout(1.0)
+            self._log(f"[CLIENT_CONNECTED] peer={peer_addr}")
+            idle_timeouts = 0
+            try:
+                paired = False
+                buffer = b""
+                while not self._stop_evt.is_set():
+                    try:
+                        chunk = client.recv(4096)
+                    except socket.timeout:
+                        idle_timeouts += 1
+                        if idle_timeouts >= self._IDLE_TIMEOUTS_BEFORE_CLOSE:
+                            self._log(f"[CLIENT_IDLE_CLOSE] peer={peer_addr}")
+                            break
+                        continue
+                    idle_timeouts = 0
+                    if not chunk:
+                        break
+                    buffer += chunk
+                    while b"\n" in buffer:
+                        raw_line, buffer = buffer.split(b"\n", 1)
+                        line = raw_line.strip()
+                        if not line:
+                            continue
+                        text = line.decode("utf-8", errors="replace")
+                        # Frame payloads are huge base64 blobs already summarized by [FRAME]; skip them.
+                        if not text.startswith(("VIDEO_FRAME|", "AUDIO_FRAME|")):
+                            self._log(f"[RECV] peer={peer_addr} msg={text[:120]}")
+                        response, paired = self._handle_message(text, paired, peer_addr)
+                        client.sendall((response + "\n").encode("utf-8"))
+                        is_frame = text.startswith(("VIDEO_FRAME|", "AUDIO_FRAME|"))
+                        if not is_frame:
+                            self._log(f"[RESP_SENT] peer={peer_addr} msg={response}")
+            except OSError as exc:
+                self._log(f"[RECV-FAIL] peer={peer_addr} reason={exc}")
 
     def _handle_message(self, raw: str, paired: bool, peer_addr: str) -> tuple[str, bool]:
         try:
@@ -171,6 +197,8 @@ class Phase1TcpServer:
 
         if msg_type in {MSG_AUDIO, MSG_VIDEO, MSG_QUALITY}:
             self._log(f"[CONTROL] peer={peer_addr} type={msg_type} payload={payload}")
+            if self._on_control:
+                self._on_control(msg_type, payload)
             return f"{MSG_OK}|", True
 
         if msg_type == MSG_AUDIO_FRAME:
@@ -179,7 +207,9 @@ class Phase1TcpServer:
             except Exception:
                 self._log(f"[PROTO-REJECT] peer={peer_addr} reason=bad-base64 type={msg_type}")
                 return f"{MSG_REJECT}|", False
-            self._log(f"[FRAME] peer={peer_addr} type={msg_type} bytes={len(decoded)}")
+            self._frame_seq += 1
+            if self._frame_seq % 30 == 1:
+                self._log(f"[FRAME] peer={peer_addr} type={msg_type} bytes={len(decoded)}")
             if self._on_audio_frame:
                 self._on_audio_frame(decoded)
             return f"{MSG_OK}|", True
@@ -190,7 +220,11 @@ class Phase1TcpServer:
             except Exception:
                 self._log(f"[PROTO-REJECT] peer={peer_addr} reason=bad-base64 type={msg_type}")
                 return f"{MSG_REJECT}|", False
-            self._log(f"[FRAME] peer={peer_addr} type={msg_type} bytes={len(decoded)}")
+            self._frame_seq += 1
+            if self._frame_seq % 30 == 1:
+                self._log(f"[FRAME] peer={peer_addr} type={msg_type} bytes={len(decoded)}")
+            if self._on_video_frame:
+                self._on_video_frame(decoded)
             return f"{MSG_OK}|", True
 
         self._log(f"[PROTO-REJECT] peer={peer_addr} reason=unknown-type type={msg_type}")

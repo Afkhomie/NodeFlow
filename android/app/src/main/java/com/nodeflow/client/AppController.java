@@ -15,13 +15,15 @@ public final class AppController implements AutoCloseable {
     }
 
     private final StreamTransport transport = new StreamTransport();
-    private State state = State.IDLE;
+    private volatile State state = State.IDLE;
 
-    public synchronized State getState() {
+    // Not synchronized: called from the UI thread while the receiver may be
+    // blocked in a 5s socket read — locking here caused ANRs.
+    public State getState() {
         return state;
     }
 
-    public synchronized boolean isConnected() {
+    public boolean isConnected() {
         return transport.isConnected();
     }
 
@@ -76,15 +78,13 @@ public final class AppController implements AutoCloseable {
         onMessage(new Protocol.Message(Protocol.TYPE_QUALITY, level == null ? "" : level.trim().toUpperCase()));
     }
 
-    public synchronized void sendAudioFramePcm16(byte[] pcm16LePayload) {
-        onMessage(new Protocol.Message(Protocol.TYPE_AUDIO_FRAME, Protocol.encodeBinaryPayload(pcm16LePayload)));
-    }
-
     public synchronized void sendVideoFrame(byte[] jpeg) {
         onMessage(new Protocol.Message(Protocol.TYPE_VIDEO_FRAME, Protocol.encodeBinaryPayload(jpeg)));
     }
 
-    public synchronized StreamTransport.ServerMessage receiveMessage() throws IOException {
+    // Not synchronized: this blocks in readLine() for seconds; holding the
+    // controller monitor would freeze getState()/senders on other threads.
+    public StreamTransport.ServerMessage receiveMessage() throws IOException {
         requireAtLeast(State.CONNECTED, State.PAIRING, State.PAIRED, State.STREAMING);
         return transport.receiveMessage();
     }
